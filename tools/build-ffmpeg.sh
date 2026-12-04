@@ -138,7 +138,11 @@ fi
 # are BSD-licensed, so neither changes which licence the build is under.
 #
 # Only the encoders are built. The decoders would be a second copy of what
-# ffmpeg already has, and ffmpeg's own are the ones it picks.
+# ffmpeg already has, and ffmpeg's own are the ones it picks. ffmpeg's
+# wrappers for them are switched off by name below: configure tests for them
+# against whatever libvpx it can see, and on MSYS2 that includes the packaged
+# one, which has decoders - so it compiled wrappers the static libvpx here
+# cannot satisfy, and the link failed.
 # ------------------------------------------------------------------
 if [ ! -d "$SRC/libvpx" ]; then
     git clone --depth 1 --branch "$LIBVPX_VERSION" \
@@ -213,7 +217,8 @@ set -- --prefix="$PREFIX" \
     --disable-vaapi --disable-vdpau --disable-libdrm \
     --disable-v4l2-m2m --disable-xlib --disable-sdl2 \
     --disable-alsa --disable-libxcb \
-    --enable-libvpx --enable-libopus
+    --enable-libvpx --enable-libopus \
+    --disable-decoder=libvpx_vp8,libvpx_vp9
 
 if [ "$ASM" = 0 ]; then set -- "$@" --disable-x86asm; fi
 if [ "$GPL" = 1 ]; then set -- "$@" --enable-gpl --enable-libx264; fi
