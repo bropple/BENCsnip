@@ -264,6 +264,12 @@ make clean && make
 make info                      # what the build decided, and from where
 ```
 
+The script also builds libvpx and Opus into that prefix, which is what the
+export dialog's WEBM button needs: ffmpeg opens WebM by itself but cannot write
+one without them. Both are BSD-licensed and change nothing about the terms
+below. Besides a compiler it needs git, make, nasm, pkg-config, perl, tar, and
+curl or wget.
+
 `make` prefers `vendor/ffmpeg` over the system libraries when it is there, and
 `FFMPEG=/some/prefix` points it anywhere else. What comes out needs nothing but
 OpenGL, X11 and libc:

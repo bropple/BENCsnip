@@ -18,6 +18,7 @@
 #include "sn_timeline.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <memory>
 #include <cstdio>
@@ -1428,6 +1429,51 @@ static void test_export()
                   "48 kHz stereo, got %d Hz %d ch", mi.rate, mi.chans);
             CHECK(NEAR(mi.duration, p.duration(), 0.2), "as long as the timeline (%.2f), got %.2f",
                   p.duration(), mi.duration);
+            remove(s.path.c_str());
+        }
+    }
+
+    /* WebM: VP9 and Opus, the dialog's second preset. Both encoders are
+     * external libraries, so a build without them skips rather than fails -
+     * the dialog hides the preset in that build for the same reason. */
+    if (!sn::haveEncoder("libvpx-vp9") || !sn::haveEncoder("libopus")) {
+        printf("  (no libvpx-vp9 or libopus in this ffmpeg - skipping the webm test)\n");
+    } else {
+        sn::Project p = sn::newProject();
+        std::string err;
+        int a = sn::importFile(p, V1, &err);
+        int b = sn::importFile(p, V2, &err);
+        if (!a || !b) { CHECK(false, "import: %s", err.c_str()); return; }
+        sn::placeItem(p, a, 0.0);
+        sn::placeItem(p, b, 3.0);
+
+        sn::ExportSettings s;
+        s.path = "media/out_render.webm";
+        s.vcodec = "libvpx-vp9";
+        s.acodec = "libopus";
+        s.width = 640;
+        s.height = 360;
+        s.fps = 30;
+        s.crf = 30;
+        s.preset = "ultrafast";
+
+        sn::ExportStatus st;
+        const auto t0 = std::chrono::steady_clock::now();
+        bool ok = sn::exportTimeline(p, s, &st);
+        const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        CHECK(ok, "webm render: %s", st.said().c_str());
+        printf("  (webm: %.1f s of timeline in %.1f s)\n", p.duration(), took);
+
+        if (ok) {
+            sn::MediaInfo mi;
+            CHECK(sn::probe(s.path, &mi, &err), "the webm is readable: %s", err.c_str());
+            CHECK(mi.hasVideo && mi.hasAudio, "with both streams");
+            CHECK(mi.vcodec == "vp9", "in vp9, got %s", mi.vcodec.c_str());
+            CHECK(mi.acodec == "opus", "and opus, got %s", mi.acodec.c_str());
+            CHECK(mi.width == 640 && mi.height == 360, "at 640x360, got %dx%d",
+                  mi.width, mi.height);
+            CHECK(NEAR(mi.duration, p.duration(), 0.35),
+                  "and the length of the timeline (%.2f), got %.2f", p.duration(), mi.duration);
             remove(s.path.c_str());
         }
     }

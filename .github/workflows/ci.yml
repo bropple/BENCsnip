@@ -267,6 +267,8 @@ jobs:
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-pkgconf
             mingw-w64-ucrt-x86_64-nasm
+            perl
+            curl
             mingw-w64-ucrt-x86_64-ffmpeg
             git
             make
@@ -323,7 +325,7 @@ jobs:
       - name: Nothing from MSYS2 in the import table
         run: |
           objdump -p bencsnip.exe | grep 'DLL Name'
-          if objdump -p bencsnip.exe | grep -iE 'DLL Name:.*(libgcc|libwinpthread|libstdc|msys-|avcodec|avformat|avutil|swscale|swresample|raylib|x264)'; then
+          if objdump -p bencsnip.exe | grep -iE 'DLL Name:.*(libgcc|libwinpthread|libstdc|msys-|avcodec|avformat|avutil|swscale|swresample|raylib|x264|vpx|opus)'; then
             echo "links a DLL that will not be present on a user's machine"
             exit 1
           fi

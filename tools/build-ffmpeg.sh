@@ -8,9 +8,11 @@
 #   tools/build-ffmpeg.sh --jobs 4
 #   tools/build-ffmpeg.sh --no-asm     no nasm on this machine; much slower
 #   FFMPEG_VERSION=n7.1.1 tools/build-ffmpeg.sh
+#   LIBVPX_VERSION=v1.17.0 OPUS_VERSION=1.6.1 tools/build-ffmpeg.sh
 #
 # It takes ten to thirty minutes and needs git, a compiler, make, nasm or yasm,
-# and pkg-config. Nothing it downloads leaves vendor/, which is gitignored.
+# pkg-config, perl, tar, and curl or wget. Nothing it downloads leaves
+# vendor/, which is gitignored.
 #
 # ------------------------------------------------------------------
 # Which licence, and why the default is the one it is
@@ -43,6 +45,8 @@ ASM=1
 JOBS=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
 FFMPEG_VERSION=${FFMPEG_VERSION:-n7.1.1}
 X264_VERSION=${X264_VERSION:-stable}
+LIBVPX_VERSION=${LIBVPX_VERSION:-v1.17.0}
+OPUS_VERSION=${OPUS_VERSION:-1.6.1}
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -81,9 +85,13 @@ case "$PREFIX$SRC" in
         ;;
 esac
 
-for tool in git make pkg-config; do
+for tool in git make pkg-config perl tar; do
     command -v "$tool" >/dev/null || { echo "need $tool" >&2; exit 1; }
 done
+if ! command -v curl >/dev/null && ! command -v wget >/dev/null; then
+    echo "need curl or wget, to fetch opus" >&2
+    exit 1
+fi
 if [ "$ASM" = 1 ] && ! command -v nasm >/dev/null && ! command -v yasm >/dev/null; then
     echo "need nasm or yasm to build ffmpeg's assembly." >&2
     echo "install one, or pass --no-asm and accept a decoder several times" >&2
@@ -122,6 +130,58 @@ if [ "$GPL" = 1 ]; then
 fi
 
 # ------------------------------------------------------------------
+# libvpx and opus, for WebM export
+#
+# ffmpeg decodes VP8, VP9, Opus and Vorbis by itself, so WebM always opens.
+# Writing one needs encoders ffmpeg does not have: libvpx for VP9 and libopus
+# for the sound. Without them the export dialog hides its WEBM button. Both
+# are BSD-licensed, so neither changes which licence the build is under.
+#
+# Only the encoders are built. The decoders would be a second copy of what
+# ffmpeg already has, and ffmpeg's own are the ones it picks.
+# ------------------------------------------------------------------
+if [ ! -d "$SRC/libvpx" ]; then
+    git clone --depth 1 --branch "$LIBVPX_VERSION" \
+        https://chromium.googlesource.com/webm/libvpx.git "$SRC/libvpx"
+fi
+set -- --prefix="$PREFIX" --enable-static --disable-shared \
+    --disable-examples --disable-tools --disable-docs --disable-unit-tests \
+    --disable-vp8-decoder --disable-vp9-decoder
+case "$(uname -s)" in
+    MINGW*|MSYS*) ;;        # a Windows object has no PIC to ask for
+    *) set -- "$@" --enable-pic ;;
+esac
+# libvpx has no "no assembly" switch; a generic target is how it says that.
+if [ "$ASM" = 0 ]; then set -- "$@" --target=generic-gnu; fi
+(
+    cd "$SRC/libvpx"
+    ./configure "$@"
+    make -j"$JOBS"
+    make install
+)
+
+# Opus from the release tarball rather than git: a git checkout needs
+# autotools and fetches its neural-network model data during autogen, and the
+# tarball has both done already.
+if [ ! -d "$SRC/opus-$OPUS_VERSION" ]; then
+    url=https://downloads.xiph.org/releases/opus/opus-$OPUS_VERSION.tar.gz
+    if command -v curl >/dev/null; then
+        curl -fsSL "$url" -o "$SRC/opus.tar.gz"
+    else
+        wget -q "$url" -O "$SRC/opus.tar.gz"
+    fi
+    tar xzf "$SRC/opus.tar.gz" -C "$SRC"
+    rm -f "$SRC/opus.tar.gz"
+fi
+(
+    cd "$SRC/opus-$OPUS_VERSION"
+    ./configure --prefix="$PREFIX" --enable-static --disable-shared --with-pic \
+        --disable-doc --disable-extra-programs
+    make -j"$JOBS"
+    make install
+)
+
+# ------------------------------------------------------------------
 # ffmpeg
 #
 # Trimmed to what BENCsnip links: no programs, no documentation, no device
@@ -152,7 +212,8 @@ set -- --prefix="$PREFIX" \
     --disable-bzlib --disable-lzma --disable-iconv \
     --disable-vaapi --disable-vdpau --disable-libdrm \
     --disable-v4l2-m2m --disable-xlib --disable-sdl2 \
-    --disable-alsa --disable-libxcb
+    --disable-alsa --disable-libxcb \
+    --enable-libvpx --enable-libopus
 
 if [ "$ASM" = 0 ]; then set -- "$@" --disable-x86asm; fi
 if [ "$GPL" = 1 ]; then set -- "$@" --enable-gpl --enable-libx264; fi
@@ -172,6 +233,8 @@ if [ "$GPL" = 1 ]; then set -- "$@" --enable-gpl --enable-libx264; fi
     if [ "$GPL" = 1 ]; then
         echo "# x264 $X264_VERSION (GPL: the resulting binary is GPL as a whole)"
     fi
+    echo "# libvpx $LIBVPX_VERSION (BSD)"
+    echo "# opus $OPUS_VERSION (BSD)"
     printf 'configure'
     for arg in "$@"; do printf ' %s' "$arg"; done
     echo

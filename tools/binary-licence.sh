@@ -22,6 +22,15 @@ PLATFORM=${1:?usage: tools/binary-licence.sh PLATFORM VERSION OUTFILE}
 VERSION=${2:?}
 OUT=${3:?}
 
+# The WebM encoders, when this ffmpeg was built with them. BSD, so they add a
+# credit and nothing else; the full notices are in NOTICE.
+WEBM=
+if grep -q 'enable-libvpx' vendor/ffmpeg/CONFIGURE 2>/dev/null; then
+    WEBM="libvpx is copyright (c) 2010 The WebM Project authors, under BSD 3-clause.
+Opus is copyright (c) 2001-2023 Xiph.Org and contributors, under BSD 3-clause.
+"
+fi
+
 if grep -q 'enable-gpl' vendor/ffmpeg/CONFIGURE 2>/dev/null; then
     cat > "$OUT" <<EOF
 BENCsnip $VERSION - $PLATFORM
@@ -46,7 +55,7 @@ What that obliges whoever redistributes this binary to do:
 
 FFmpeg is copyright (c) 2000-2026 the FFmpeg developers.
 x264 is copyright (c) 2003-2026 x264 project.
-raylib is copyright (c) 2013-2026 Ramon Santamaria, under zlib/libpng.
+${WEBM}raylib is copyright (c) 2013-2026 Ramon Santamaria, under zlib/libpng.
 Terminus (TTF) is bundled unmodified under the SIL Open Font License; the
 licence text is compiled into the program and shown in its about window.
 EOF
@@ -64,7 +73,7 @@ files or a build that reproduces the link, alongside the configure line in that
 file.
 
 FFmpeg is copyright (c) 2000-2026 the FFmpeg developers.
-raylib is copyright (c) 2013-2026 Ramon Santamaria, under zlib/libpng.
+${WEBM}raylib is copyright (c) 2013-2026 Ramon Santamaria, under zlib/libpng.
 Terminus (TTF) is bundled unmodified under the SIL Open Font License; the
 licence text is compiled into the program and shown in its about window.
 EOF
