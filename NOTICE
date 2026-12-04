@@ -41,8 +41,12 @@ to satisfy that, and BENCsnip is arranged so either works:
     must be offered under the GPL — BENCsnip's own MIT terms permit this, but
     your obligations then follow the GPL, not the MIT license above.
 
-The default `tools/build-ffmpeg.sh` configuration is LGPL-only, which is the
-choice that keeps this simple. Pass `--gpl` to it and the note above applies.
+The default `tools/build-ffmpeg.sh` configuration is GPL: it builds libx264 in,
+because H.264 is the export that plays everywhere, so the last sentence above
+applies to a binary made from it. The published release binaries are built
+this way and are GPL as a whole. Pass `--lgpl` to the script for an LGPL-only
+build without libx264; MP4 export then falls back to libopenh264 if present,
+and to mpeg4 if not.
 
 ================================================================================
 1a. libvpx and Opus  (in a static build from tools/build-ffmpeg.sh)

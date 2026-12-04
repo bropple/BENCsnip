@@ -40,7 +40,6 @@ jobs:
             mingw-w64-ucrt-x86_64-pkgconf
             mingw-w64-ucrt-x86_64-nasm
             perl
-            curl
             git
             make
             diffutils
