@@ -208,6 +208,12 @@ fi
 #
 # zlib stays: matroska, mov and png headers want it, it is on every system that
 # has ever run anything, and ffmpeg without it quietly loses formats.
+# --pkg-config-flags=--static because every library here is a static one:
+# configure links a test program against each, and without --static it asks
+# pkg-config for the shared-library flags, which leave out what the library
+# itself needs. libopus.a wants -lm; on macOS and Windows that is part of the
+# C library and nobody notices, and on Linux it is not, so configure decided
+# there was no opus and the v0.3.1 Linux builds failed.
 set -- --prefix="$PREFIX" \
     --disable-shared --enable-static --enable-pic \
     --disable-programs --disable-doc --disable-htmlpages --disable-manpages \
@@ -218,7 +224,8 @@ set -- --prefix="$PREFIX" \
     --disable-v4l2-m2m --disable-xlib --disable-sdl2 \
     --disable-alsa --disable-libxcb \
     --enable-libvpx --enable-libopus \
-    --disable-decoder=libvpx_vp8,libvpx_vp9
+    --disable-decoder=libvpx_vp8,libvpx_vp9 \
+    --pkg-config-flags=--static
 
 if [ "$ASM" = 0 ]; then set -- "$@" --disable-x86asm; fi
 if [ "$GPL" = 1 ]; then set -- "$@" --enable-gpl --enable-libx264; fi

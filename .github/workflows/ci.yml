@@ -71,20 +71,36 @@ jobs:
           make testmedia
           make test
 
+  # The same runner and the same static ffmpeg the release builds with, so
+  # the release is not the first place that combination is tried - which is
+  # how v0.3.1 went out without Linux downloads. The cache key is the one
+  # release.yml uses, so a release reuses what CI already built. Ubuntu's own
+  # ffmpeg is still installed, for `make testmedia`; the "core" job is what
+  # builds against a packaged ffmpeg.
   linux:
     name: linux
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
 
-      - name: X11, GL and ffmpeg headers
+      - name: Build tools, X11, GL and ffmpeg
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg libavformat-dev libavcodec-dev \
-            libswscale-dev libswresample-dev libavutil-dev \
+          sudo apt-get install -y build-essential nasm pkg-config ffmpeg \
             libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev \
             libxcursor-dev libxi-dev libasound2-dev xvfb
+
+      - name: Cached static ffmpeg
+        id: ffcache
+        uses: actions/cache@v6
+        with:
+          path: vendor/ffmpeg
+          key: ffmpeg-${{ runner.os }}-x86_64-${{ hashFiles('tools/build-ffmpeg.sh') }}
+
+      - name: Build static ffmpeg
+        if: steps.ffcache.outputs.cache-hit != 'true'
+        run: tools/build-ffmpeg.sh --jobs 4
 
       # From source rather than from apt: the packaged version varies by runner
       # image, and a build that only compiles against one of them is not much
@@ -105,6 +121,14 @@ jobs:
 
       - name: Build
         run: RAYLIB=/tmp/rl make
+
+      - name: Nothing from ffmpeg is left to load at run time
+        run: |
+          ldd bencsnip
+          if ldd bencsnip | grep -E 'libav|libsw|libx264|libvpx|libopus|libraylib'; then
+            echo "still linked dynamically"
+            exit 1
+          fi
 
       - name: Tests
         run: |
