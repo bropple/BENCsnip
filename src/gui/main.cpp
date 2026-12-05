@@ -959,8 +959,8 @@ void previewPane(App &a, Rectangle r)
      * then the volume slider and meter, leaving the mute button; and where
      * we are only when even that does not fit. */
     char tc[96];
-    const std::string at = fmtTime(a.playhead, true, a.proj.fps);
-    snprintf(tc, sizeof tc, "%s / %s", at.c_str(), fmtTime(dur, true, a.proj.fps).c_str());
+    const std::string at = fmtTime(a.playhead);
+    snprintf(tc, sizeof tc, "%s / %s", at.c_str(), fmtTime(dur).c_str());
     const float tcx = x + 8;
     const float fullRoom = (tb.x + tb.width - 92) - 8 - tcx;
     const bool compact = sn_measure(&ui, SN_F_SMALL, at.c_str(), 0.0f) > fullRoom;

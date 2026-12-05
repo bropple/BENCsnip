@@ -68,22 +68,16 @@ std::string fmtSize(int64_t bytes)
     return b;
 }
 
-std::string fmtTime(double s, bool withFrames, double fps)
+std::string fmtTime(double s)
 {
     if (s < 0) s = 0;
     int total = (int)s;
     int h = total / 3600, m = (total / 60) % 60, sec = total % 60;
     char b[64];
 
-    if (withFrames && fps > 0) {
-        int f = (int)((s - total) * fps + 1e-6);
-        if (h) snprintf(b, sizeof b, "%d:%02d:%02d:%02d", h, m, sec, f);
-        else snprintf(b, sizeof b, "%02d:%02d:%02d", m, sec, f);
-    } else {
-        int cs = (int)((s - total) * 100.0 + 1e-6);
-        if (h) snprintf(b, sizeof b, "%d:%02d:%02d.%02d", h, m, sec, cs);
-        else snprintf(b, sizeof b, "%02d:%02d.%02d", m, sec, cs);
-    }
+    int cs = (int)((s - total) * 100.0 + 1e-6);
+    if (h) snprintf(b, sizeof b, "%d:%02d:%02d.%02d", h, m, sec, cs);
+    else snprintf(b, sizeof b, "%02d:%02d.%02d", m, sec, cs);
     return b;
 }
 

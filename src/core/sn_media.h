@@ -269,9 +269,11 @@ bool haveEncoder(const char *name);
  * the one place. */
 std::string libVersion();
 
-/* "1920x1080", "23.976 fps", "3:20.5" - shared so the bin, the timeline and
- * the export dialog all say a duration the same way. */
-std::string fmtTime(double seconds, bool withFrames = false, double fps = 0.0);
+/* "00:08.00" - minutes, seconds and hundredths, with hours in front past
+ * the hour. One format everywhere a time is shown, the transport included,
+ * so the bin, the clips, the playhead and the export dialog can be compared
+ * at a glance. */
+std::string fmtTime(double seconds);
 std::string fmtSize(int64_t bytes);
 
 } /* namespace sn */

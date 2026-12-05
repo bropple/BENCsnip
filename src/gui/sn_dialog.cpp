@@ -1689,7 +1689,11 @@ void confirmDialog(App &a)
     Rectangle yes = {r.x + r.width * 0.5f - 100, r.y + r.height - 48, 92, 26};
     Rectangle no = {r.x + r.width * 0.5f + 8, r.y + r.height - 48, 92, 26};
 
-    if (sn_button_lit(&ui, 8900, yes, "YES", 1) || IsKeyPressed(KEY_ENTER)) {
+    /* NO is the default: it is the lit button and the one Enter presses.
+     * The question is always whether to throw something away, and a key
+     * pressed out of habit should be the one that keeps it. YES takes a
+     * click. */
+    if (sn_button(&ui, 8900, yes, "YES", 1)) {
         a.modal = MODAL_NONE;
         if (a.confirmTag == 1) a.quit = true;
         else if (a.confirmTag == 2) {
@@ -1701,7 +1705,9 @@ void confirmDialog(App &a)
             a.say("new project");
         }
     }
-    if (sn_button(&ui, 8901, no, "NO", 1) || IsKeyPressed(KEY_ESCAPE)) a.modal = MODAL_NONE;
+    if (sn_button_lit(&ui, 8901, no, "NO", 1) || IsKeyPressed(KEY_ENTER) ||
+        IsKeyPressed(KEY_ESCAPE))
+        a.modal = MODAL_NONE;
 }
 
 } /* namespace sn */
