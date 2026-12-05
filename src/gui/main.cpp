@@ -953,26 +953,42 @@ void previewPane(App &a, Rectangle r)
     }
 
     /* Timecode: where we are, and how long it all is. */
+    /* In a narrow window the preview is narrow too, and the timecode ran
+     * under the volume control. Things give way in order of how much they
+     * are missed: the length first, because the timeline already says it;
+     * then the volume slider and meter, leaving the mute button; and where
+     * we are only when even that does not fit. */
     char tc[96];
-    snprintf(tc, sizeof tc, "%s / %s", fmtTime(a.playhead, true, a.proj.fps).c_str(),
-             fmtTime(dur, true, a.proj.fps).c_str());
-    sn_text(&ui, SN_F_SMALL, tc, x + 8, tb.y + 9, SN_TEXT);
+    const std::string at = fmtTime(a.playhead, true, a.proj.fps);
+    snprintf(tc, sizeof tc, "%s / %s", at.c_str(), fmtTime(dur, true, a.proj.fps).c_str());
+    const float tcx = x + 8;
+    const float fullRoom = (tb.x + tb.width - 92) - 8 - tcx;
+    const bool compact = sn_measure(&ui, SN_F_SMALL, at.c_str(), 0.0f) > fullRoom;
+    const float room = compact ? (tb.x + tb.width - 30) - 8 - tcx : fullRoom;
+    if (sn_measure(&ui, SN_F_SMALL, tc, 0.0f) > room) snprintf(tc, sizeof tc, "%s", at.c_str());
+    if (sn_measure(&ui, SN_F_SMALL, tc, 0.0f) <= room)
+        sn_text(&ui, SN_F_SMALL, tc, tcx, tb.y + 9, SN_TEXT);
 
-    /* Volume, and what is coming out. */
-    float l = 0, rr = 0;
-    a.player.levels(&l, &rr);
-    Rectangle meter = {tb.x + tb.width - 66, tb.y + 9, 56, 6};
-    DrawRectangleRec(meter, SN_WELL);
-    DrawRectangleRec(Rectangle{meter.x, meter.y, meter.width * l, 2.5f},
-                     l > 0.99f ? SN_ALERT : SN_ACCENT);
-    DrawRectangleRec(Rectangle{meter.x, meter.y + 3.5f, meter.width * rr, 2.5f},
-                     rr > 0.99f ? SN_ALERT : SN_ACCENT);
-
-    Rectangle vol = {tb.x + tb.width - 66, tb.y + 18, 56, 12};
     float v = a.player.volume();
-    if (sn_slider(&ui, 140, vol, &v)) a.player.setVolume(v);
+    if (!compact) {
+        /* Volume, and what is coming out: two whole-pixel bars with a pixel
+         * between them - half-pixel heights came out as two grey smears -
+         * and the meter and the slider together centred on the mute button
+         * beside them. */
+        float l = 0, rr = 0;
+        a.player.levels(&l, &rr);
+        Rectangle meter = {tb.x + tb.width - 66, tb.y + 7, 56, 5};
+        DrawRectangleRec(meter, SN_WELL);
+        DrawRectangleRec(Rectangle{meter.x, meter.y, std::floor(meter.width * l), 2},
+                         l > 0.99f ? SN_ALERT : SN_ACCENT);
+        DrawRectangleRec(Rectangle{meter.x, meter.y + 3, std::floor(meter.width * rr), 2},
+                         rr > 0.99f ? SN_ALERT : SN_ACCENT);
 
-    Rectangle spk = {tb.x + tb.width - 92, tb.y + 6, 22, 22};
+        Rectangle vol = {tb.x + tb.width - 66, tb.y + 14, 56, 12};
+        if (sn_slider(&ui, 140, vol, &v)) a.player.setVolume(v);
+    }
+
+    Rectangle spk = {tb.x + tb.width - (compact ? 30 : 92), tb.y + 6, 22, 22};
     if (sn_icon_button(&ui, 141, spk, v > 0.001f ? SN_I_SPEAKER : SN_I_MUTE, 1, 0,
                        v > 0.001f ? "mute the preview" : "unmute the preview")) {
         static float last = 1.0f;

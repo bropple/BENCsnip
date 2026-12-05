@@ -4,6 +4,7 @@
  */
 
 #include "sn_gui.h"
+#include "sn_bitfont.h"
 #include "sn_embed.h"
 
 #include <cmath>
@@ -98,13 +99,24 @@ static const int *glyph_set(int *count)
     return cps;
 }
 
-/* Point filtering, not bilinear. Terminus is a bitmap design; smoothing it is
- * how you get the mush this font exists to avoid. */
+/* The embedded bitmap of this size when the file has one, which for every
+ * size used here it does: rasterised outlines of a pixel font are soft at any
+ * size that is not a multiple of its grid, and at 12 pixels a 0 and an 8 were
+ * the same grey block. The outlines are the fallback.
+ *
+ * Point filtering either way, not bilinear. Terminus is a bitmap design;
+ * smoothing it is how you get the mush this font exists to avoid. */
 static Font load_at(int size, int *found)
 {
     int n = 0;
     const int *cps = glyph_set(&n);
-    Font f = LoadFontFromMemory(".ttf", SN_FONT_TTF, (int)SN_FONT_TTF_LEN, size,
+    Font f{};
+    if (sn_bitfont_load(SN_FONT_TTF, (int)SN_FONT_TTF_LEN, size, cps, n, &f)) {
+        SetTextureFilter(f.texture, TEXTURE_FILTER_POINT);
+        *found = 1;
+        return f;
+    }
+    f = LoadFontFromMemory(".ttf", SN_FONT_TTF, (int)SN_FONT_TTF_LEN, size,
                                 (int *)cps, n);
     if (f.texture.id != 0 && f.glyphCount > 0) {
         SetTextureFilter(f.texture, TEXTURE_FILTER_POINT);
@@ -205,8 +217,14 @@ void sn_ui_frame(sn_ui *ui)
     ui->cursorGlyph = -1;
     /* A drag ends when the button comes up, wherever the pointer is. Leaving
      * `active` set past the release is how a control ends up following the
-     * mouse around with nothing held down. */
-    if (ui->active && !IsMouseButtonDown(MOUSE_BUTTON_LEFT)) ui->active = 0;
+     * mouse around with nothing held down.
+     *
+     * It survives the release frame itself, though, and is dropped on the
+     * one after: a button asks on that frame whether it was the one pressed,
+     * and clearing first would leave nobody to say yes. */
+    if (ui->active && !IsMouseButtonDown(MOUSE_BUTTON_LEFT) &&
+        !IsMouseButtonReleased(MOUSE_BUTTON_LEFT))
+        ui->active = 0;
 }
 
 int sn_ui_blocked(const sn_ui *ui)
@@ -291,10 +309,20 @@ void sn_text_clip(const sn_ui *ui, int size, const char *s, float x, float y,
 
 void sn_panel(Rectangle r, Color fill, Color border)
 {
-    if (r.height < 2 || r.width < 2) { DrawRectangleRec(r, fill); return; }
-    const float round = (float)SN_RADIUS / (r.height < r.width ? r.height : r.width);
-    DrawRectangleRounded(r, round, 4, fill);
-    DrawRectangleRoundedLines(r, round, 4, border);
+    /* Placed on whole pixels and drawn as rectangles, not as raylib's rounded
+     * shapes. Those are triangle fans: at this size the corners came out
+     * chipped, and the outline was drawn a pixel inside the fill on two sides
+     * and outside it on the other two, which on a lit button is a dark stripe
+     * down the left edge. The rounding is the corner pixel left out - about
+     * what a three-pixel radius rounds to on a box this small anyway. */
+    const int x = (int)std::lround(r.x), y = (int)std::lround(r.y);
+    const int w = (int)std::lround(r.width), h = (int)std::lround(r.height);
+    if (w < 4 || h < 4) { DrawRectangle(x, y, w, h, fill); return; }
+    DrawRectangle(x + 1, y + 1, w - 2, h - 2, fill);
+    DrawRectangle(x + 1, y, w - 2, 1, border);
+    DrawRectangle(x + 1, y + h - 1, w - 2, 1, border);
+    DrawRectangle(x, y + 1, 1, h - 2, border);
+    DrawRectangle(x + w - 1, y + 1, 1, h - 2, border);
 }
 
 void sn_divider(float x, float y, float w)
@@ -312,12 +340,33 @@ void sn_progress(Rectangle r, float frac, Color fill)
     DrawRectangleLinesEx(r, 1, SN_BORDER);
 }
 
+/* A click is a press and a release on the same button. Either alone is not:
+ * a drag that started on a clip and ends over the toolbar has pressed
+ * nothing, and a press that wanders off before letting go is how people
+ * change their minds - the convention every toolkit follows, and the one
+ * hands expect.
+ *
+ * So the press claims the button, and only the button that claimed it can be
+ * clicked by the release. The pressed look follows the same rule: a button
+ * the pointer slides onto with the mouse already down does not light up as
+ * though it were about to go. Sliding back onto the one you pressed does. */
+static int press(sn_ui *ui, int id, int hot)
+{
+    if (hot && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) ui->active = id;
+    return hot && ui->active == id && IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+}
+
+static int clicked(sn_ui *ui, int id, int hot)
+{
+    return hot && ui->active == id && IsMouseButtonReleased(MOUSE_BUTTON_LEFT);
+}
+
 static int button_common(sn_ui *ui, int id, Rectangle r, const char *label,
                          int enabled, Color fill, Color textCol)
 {
     const Vector2 m = GetMousePosition();
     const int hot = enabled && !sn_ui_blocked(ui) && CheckCollisionPointRec(m, r);
-    const int down = hot && IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+    const int down = press(ui, id, hot);
 
     Color f = fill;
     if (!enabled) f = SN_PANEL;
@@ -333,7 +382,7 @@ static int button_common(sn_ui *ui, int id, Rectangle r, const char *label,
     sn_text_spaced(ui, SN_F_SMALL, label, r.x + (r.width - tw) * 0.5f,
                    r.y + (r.height - SN_F_SMALL) * 0.5f, tc);
 
-    return hot && IsMouseButtonReleased(MOUSE_BUTTON_LEFT);
+    return clicked(ui, id, hot);
 }
 
 int sn_button(sn_ui *ui, int id, Rectangle r, const char *label, int enabled)
@@ -578,7 +627,7 @@ int sn_icon_button(sn_ui *ui, int id, Rectangle r, sn_icon which, int enabled,
 {
     const Vector2 m = GetMousePosition();
     const int hot = enabled && !sn_ui_blocked(ui) && CheckCollisionPointRec(m, r);
-    const int down = hot && IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+    const int down = press(ui, id, hot);
 
     Color fill = SN_PANEL;
     if (lit) fill = SN_ACCENT;
@@ -598,7 +647,7 @@ int sn_icon_button(sn_ui *ui, int id, Rectangle r, sn_icon which, int enabled,
     sn_draw_icon(which, g, ink);
 
     if (hot && tip) sn_tip(ui, "%s", tip);
-    return hot && IsMouseButtonReleased(MOUSE_BUTTON_LEFT);
+    return clicked(ui, id, hot);
 }
 
 /* ------------------------------------------------------------------ *
@@ -716,7 +765,8 @@ static int field_insert(sn_ui *ui, std::string &text, const char *s)
     return changed;
 }
 
-int sn_field(sn_ui *ui, int id, Rectangle r, std::string &text, const char *hint)
+int sn_field(sn_ui *ui, int id, Rectangle r, std::string &text, const char *hint,
+             int keepEnd)
 {
     const Vector2 m = GetMousePosition();
     const int hot = !sn_ui_blocked(ui) && CheckCollisionPointRec(m, r);
@@ -733,7 +783,22 @@ int sn_field(sn_ui *ui, int id, Rectangle r, std::string &text, const char *hint
     const float caretW =
         sn_measure(ui, SN_F_SMALL, text.substr(0, ui->focus == id ? ui->caret : 0).c_str(),
                    0.0f);
-    const float shift = (ui->focus == id && caretW > inner) ? caretW - inner : 0.0f;
+    /* Where the text sits. A field nobody is typing in shows its start, or,
+     * for a path, its end - the filename is the part worth reading. The one
+     * being typed in keeps its own scroll and moves it only as far as the
+     * caret needs: computing it afresh from the caret every frame made the
+     * text jump sideways under the pointer on the click that focused it. */
+    const float fullW = sn_measure(ui, SN_F_SMALL, text.c_str(), 0.0f);
+    const float endShift = fullW > inner ? fullW - inner : 0.0f;
+    float shift = keepEnd ? endShift : 0.0f;
+    if (ui->focus == id) {
+        float sc = ui->fieldScroll;
+        if (caretW - sc > inner) sc = caretW - inner;
+        if (caretW < sc) sc = caretW;
+        if (sc > endShift) sc = endShift;
+        if (sc < 0) sc = 0;
+        ui->fieldScroll = shift = sc;
+    }
     const float left = r.x + pad - shift;
 
     /* --- the mouse --- */
@@ -741,7 +806,11 @@ int sn_field(sn_ui *ui, int id, Rectangle r, std::string &text, const char *hint
         if (hot) {
             const int wasFocused = ui->focus == id;
             ui->focus = id;
-            if (!wasFocused) { ui->caret = (int)text.size(); ui->anchor = ui->caret; }
+            if (!wasFocused) {
+                ui->caret = (int)text.size();
+                ui->anchor = ui->caret;
+                ui->fieldScroll = shift;
+            }
 
             const int at = field_caret_at(ui, text, left, m.x);
 
@@ -771,6 +840,7 @@ int sn_field(sn_ui *ui, int id, Rectangle r, std::string &text, const char *hint
     }
 
     if (hot && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) && !sn_ui_blocked(ui)) {
+        if (ui->focus != id) ui->fieldScroll = shift;
         ui->focus = id;
         field_clamp(ui, text);
         static const char *items[] = {"cut", "copy", "paste", "-", "select all"};

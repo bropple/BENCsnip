@@ -106,6 +106,11 @@ typedef struct sn_ui {
      * following the mouse until it is let go - including outside the box. */
     int fieldDrag;
 
+    /* How far the focused field's text is scrolled to the left, in pixels.
+     * Kept between frames so the text moves only when the caret would
+     * otherwise leave the box. */
+    float fieldScroll;
+
     /* When the caret last did anything. It stops blinking for a moment
      * afterwards: a caret that happens to be in its dark half while somebody
      * is arrowing along a path is a caret they have to stop and wait for. */
@@ -210,8 +215,11 @@ int sn_toggle(sn_ui *ui, int id, Rectangle r, const char *label, int on);
  * 0..1 and the caller maps it. */
 int sn_slider(sn_ui *ui, int id, Rectangle r, float *v);
 
-/* A number the user drags or types. Returns nonzero when it changed. */
-int sn_field(sn_ui *ui, int id, Rectangle r, std::string &text, const char *hint);
+/* A line of text the user types. Returns nonzero when it changed. With
+ * keepEnd, a field that is not being typed in shows the end of what does not
+ * fit rather than the start: for a path, that is the filename. */
+int sn_field(sn_ui *ui, int id, Rectangle r, std::string &text, const char *hint,
+             int keepEnd = 0);
 
 void sn_progress(Rectangle r, float frac, Color fill);
 

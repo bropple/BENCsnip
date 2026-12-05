@@ -307,7 +307,7 @@ void exportDialog(App &a)
     sn_ui &ui = a.ui;
     const bool running = a.exStatus.running.load();
 
-    Rectangle r = modal_frame(a, running ? "EXPORTING" : "EXPORT", 560, 396);
+    Rectangle r = modal_frame(a, running ? "EXPORTING" : "EXPORT", 560, 320);
 
     /* --- while it runs, the dialog is a progress bar --- */
     if (running) {
@@ -369,7 +369,7 @@ void exportDialog(App &a)
     label(a, "SAVE TO", r.x + 16, y);
     y += 14;
     Rectangle pathR = {r.x + 16, y, r.width - 32 - 76, 24};
-    if (sn_field(&ui, 8610, pathR, g_path, "output.mp4")) g_pathEdited = true;
+    if (sn_field(&ui, 8610, pathR, g_path, "output.mp4", 1)) g_pathEdited = true;
     Rectangle browse = {pathR.x + pathR.width + 6, y, 70, 24};
     if (sn_button(&ui, 8611, browse, "BROWSE", 1)) {
         char buf[1024] = {0};
@@ -1050,10 +1050,32 @@ struct Lane {
         y += 18;
     }
 
+    /* A line of explanation under whatever it explains: tucked up against
+     * that, with room after it, so it reads as belonging to the control
+     * above and not the label below. Wrapped at words when the lane is
+     * narrow - a sentence clipped at the front, the way a filename is, said
+     * "...ct a caption on the preview". */
     void note(const char *s)
     {
-        sn_text_clip(&a->ui, SN_F_TINY, s, x, y, w, SN_EDGE);
-        y += 13;
+        y -= 3;
+        std::string line, word;
+        auto flush = [&]() {
+            sn_text(&a->ui, SN_F_TINY, line.c_str(), x, y, SN_EDGE);
+            y += 13;
+            line.clear();
+        };
+        for (const char *p = s;; p++) {
+            if (*p && *p != ' ') { word += *p; continue; }
+            const std::string next = line.empty() ? word : line + " " + word;
+            if (!line.empty() && sn_measure(&a->ui, SN_F_TINY, next.c_str(), 0.0f) > w)
+                flush(), line = word;
+            else
+                line = next;
+            word.clear();
+            if (!*p) break;
+        }
+        if (!line.empty()) flush();
+        y += 6;
     }
 
     void label(const char *s)
@@ -1436,7 +1458,7 @@ void inspectPane(App &a, Rectangle r)
 void canvasDialog(App &a)
 {
     sn_ui &ui = a.ui;
-    Rectangle r = modal_frame(a, "CANVAS", 520, 300);
+    Rectangle r = modal_frame(a, "CANVAS", 520, 244);
 
     static std::string wTxt, hTxt, fTxt;
     static bool primed = false;

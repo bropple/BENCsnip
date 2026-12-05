@@ -52,6 +52,7 @@ PROBE_IN_GUI_OBJ := tools/glprobe.embedded.o
 
 GUI_SRC  := src/gui/main.cpp \
             src/gui/sn_gui.cpp \
+            src/gui/sn_bitfont.cpp \
             src/gui/sn_bin.cpp \
             src/gui/sn_track.cpp \
             src/gui/sn_player.cpp \
