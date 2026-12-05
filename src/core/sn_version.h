@@ -9,7 +9,7 @@
 #define SN_VERSION_H
 
 #define SN_VERSION_MAJOR 0
-#define SN_VERSION_MINOR 3
+#define SN_VERSION_MINOR 4
 #define SN_VERSION_PATCH 0
 
 #define SN_STR2(x) #x
