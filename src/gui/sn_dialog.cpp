@@ -835,6 +835,8 @@ const HelpRow HELP[] = {
     {"", "a piece you split off loops just that piece, past its cut"},
     {"", "and a loop snaps to whole passes"},
     {"the ruler", "scrub. It is the only thing that moves the playhead"},
+    {"under the tracks", "back to the start, fit everything, and the bar"},
+    {"", "the bar's arrows step along; hold one to keep going"},
     {"right-click", "split, delete, mute, unlink, split channels"},
     {"double-click", "a caption, for the panel with its words in it"},
     {"", nullptr},

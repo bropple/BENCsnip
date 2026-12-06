@@ -343,6 +343,7 @@ void doDelete(App &a, bool ripple);
 void doImport(App &a, const std::string &path, bool place);
 void zoomTo(App &a, double centreSeconds, double newZoom);
 void zoomFit(App &a);
+void revealPlayhead(App &a);
 
 } /* namespace sn */
 

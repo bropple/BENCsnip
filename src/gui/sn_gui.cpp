@@ -431,7 +431,7 @@ void sn_draw_icon(sn_icon which, Rectangle r, Color c)
     const int y0 = (int)std::floor(r.y + (r.height - SN_ICON_PX * k) * 0.5f + 0.5f);
     if ((unsigned)which >= sizeof SN_ICON_BITS / sizeof SN_ICON_BITS[0]) return;
 
-    static_assert(sizeof SN_ICON_BITS / sizeof SN_ICON_BITS[0] == SN_I_HELP + 1,
+    static_assert(sizeof SN_ICON_BITS / sizeof SN_ICON_BITS[0] == SN_I_COUNT,
                   "one picture for each sn_icon, in the same order");
     const unsigned short *rows = SN_ICON_BITS[which];
     for (int y = 0; y < SN_ICON_PX; y++) {

@@ -185,7 +185,9 @@ typedef enum {
     SN_I_EXPORT, SN_I_UNDO, SN_I_REDO, SN_I_EYE, SN_I_EYE_OFF, SN_I_SPEAKER,
     SN_I_MUTE, SN_I_LOCK, SN_I_UNLOCK, SN_I_ZOOM_IN, SN_I_ZOOM_OUT, SN_I_FIT,
     SN_I_LINK, SN_I_UNLINK, SN_I_INFO, SN_I_X, SN_I_CHECK, SN_I_SNAP,
-    SN_I_UP, SN_I_DOWN, SN_I_CROP, SN_I_LOOP, SN_I_TEXT, SN_I_HELP
+    SN_I_UP, SN_I_DOWN, SN_I_CROP, SN_I_LOOP, SN_I_TEXT, SN_I_HELP, SN_I_LEFT,
+    SN_I_RIGHT,
+    SN_I_COUNT
 } sn_icon;
 
 /* A filled triangle whichever way round its points are given.

@@ -165,6 +165,23 @@ void zoomTo(App &a, double centre, double newZoom)
     a.scroll = std::max(0.0, centre - pixels / newZoom);
 }
 
+/* After the playhead jumps - to the start, the end, the next cut - the
+ * timeline goes with it if it has left the view. Otherwise the transport and
+ * the timeline disagree: the start button put the playhead at zero and left
+ * the timeline, and its scroll bar, wherever they were. A jump that lands in
+ * view leaves the view alone, so stepping a frame never makes it lurch. */
+void revealPlayhead(App &a)
+{
+    const double visible = std::max(1.0, (double)a.rTimeline.width - 104.0 - 11.0) / a.zoom;
+    /* Landing a fifth of the way in from the side it came through, so what
+     * it came past is still on screen: jumping to the end shows the clips
+     * finishing, not a screen of nothing after them. */
+    if (a.playhead < a.scroll) a.scroll = std::max(0.0, a.playhead - visible * 0.2);
+    else if (a.playhead > a.scroll + visible * 0.95)
+        a.scroll = std::max(0.0, a.playhead - visible * 0.8);
+    if (a.playhead <= 0.0) a.scroll = 0.0;
+}
+
 void zoomFit(App &a)
 {
     const double d = std::max(1.0, a.proj.duration());
@@ -942,11 +959,13 @@ void previewPane(App &a, Rectangle r)
         Rectangle br = {x, by, 26, 24};
         if (sn_icon_button(&ui, 100 + b.id, br, b.icon, dur > 0, 0, b.tip)) {
             switch (b.id) {
-            case 1: a.playhead = 0; a.player.seek(0); break;
-            case 2: a.playhead = prevEdit(a.proj, a.playhead); a.player.seek(a.playhead); break;
+            case 1: a.playhead = 0; a.player.seek(0); revealPlayhead(a); break;
+            case 2: a.playhead = prevEdit(a.proj, a.playhead); a.player.seek(a.playhead);
+                    revealPlayhead(a); break;
             case 3: a.player.togglePlay(); a.follow = true; break;
-            case 4: a.playhead = nextEdit(a.proj, a.playhead); a.player.seek(a.playhead); break;
-            case 5: a.playhead = dur; a.player.seek(dur); break;
+            case 4: a.playhead = nextEdit(a.proj, a.playhead); a.player.seek(a.playhead);
+                    revealPlayhead(a); break;
+            case 5: a.playhead = dur; a.player.seek(dur); revealPlayhead(a); break;
             }
         }
         x += 30;
@@ -1481,6 +1500,7 @@ static void keys(App &a)
         a.playhead = std::max(0.0, t);
         a.player.seek(a.playhead);
         a.follow = true;
+        revealPlayhead(a);
     }
 }
 

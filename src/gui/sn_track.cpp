@@ -25,7 +25,9 @@ namespace sn {
 enum {
     RULER_H = 24,
     HEAD_W = 104,
-    SCROLL_W = 11,          /* the bars along the right and the bottom */
+    SCROLL_W = 11,          /* the bar down the right                  */
+    HBAR_H = 24,            /* the strip along the bottom: where you are
+                               in time, and the way back to the start  */
     LANE_H = 60,
     LANE_GAP = 2,
     EDGE_GRAB = 7,       /* how close to an edge counts as the edge */
@@ -99,7 +101,7 @@ static float tracks_height(const App &a)
 
 static float tracks_room(const App &a)
 {
-    return a.rTimeline.height - RULER_H - 1 - SCROLL_W;
+    return a.rTimeline.height - RULER_H - 1 - HBAR_H;
 }
 
 /* The head covers the whole block, clips and effects lane together: they are
@@ -864,7 +866,11 @@ void timelinePane(App &a, Rectangle r)
     a.rTimeline = r;
 
     const Vector2 m = GetMousePosition();
-    const bool inside = CheckCollisionPointRec(m, r) && !sn_ui_blocked(&ui);
+    /* The strip along the bottom has controls of its own, and a press on one
+     * of them is not a press on the timeline. */
+    const bool inside = CheckCollisionPointRec(m, Rectangle{r.x, r.y, r.width,
+                                                            r.height - HBAR_H}) &&
+                        !sn_ui_blocked(&ui);
 
     DrawRectangleRec(r, SN_WELL);
 
@@ -1469,40 +1475,103 @@ void timelinePane(App &a, Rectangle r)
         const float lanesX = r.x + HEAD_W;
         const float lanesW = r.width - HEAD_W - SCROLL_W;
 
-        /* --- along the bottom: time --- */
+        /* --- along the bottom: time ---
+         *
+         * Zoomed far in and scrolled far along, it is easy to lose the
+         * project altogether - a screen of empty lanes and no idea which way
+         * the clips went. So the strip has the two ways back where you are
+         * looking when it happens: under the track heads, back to the start
+         * and fit everything; and at the ends of the bar, arrows that step
+         * along a tenth of the view per click, and keep going while held. */
         const double visible = lanesW / a.zoom;
         const double content = std::max(a.proj.duration() + visible * 0.25, visible);
+        const double maxScroll = std::max(0.0, content - visible);
 
-        Rectangle track = {lanesX, r.y + r.height - SCROLL_W, lanesW, SCROLL_W - 2};
+        const Rectangle strip = {r.x, r.y + r.height - HBAR_H, r.width, (float)HBAR_H};
+        DrawRectangleRec(strip, SN_PANEL);
+        sn_divider(strip.x, strip.y, strip.width);
+        const float by = strip.y + 2;
+
+        if (sn_icon_button(&ui, 4010, Rectangle{r.x + 6, by, 22, 21}, SN_I_START, 1, 0,
+                           "back to the start, at this zoom")) {
+            a.scroll = 0;
+            a.follow = false;
+        }
+        if (sn_icon_button(&ui, 4011, Rectangle{r.x + 31, by, 22, 21}, SN_I_FIT, 1, 0,
+                           "fit everything in the window (F)")) {
+            zoomFit(a);
+            a.trackScroll = 0;
+            a.follow = false;
+        }
+
+        const Rectangle lArrow = {lanesX + 2, by, 20, 21};
+        const Rectangle rArrow = {lanesX + lanesW - 22, by, 20, 21};
+        static double heldSince = 0;
+        auto arrow = [&](int id, Rectangle br, sn_icon ic, int dir, bool can, const char *tip) {
+            sn_icon_button(&ui, id, br, ic, can, 0, tip);
+            if (!can || ui.active != id) return;
+            double step = 0;
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+                heldSince = GetTime();
+                step = visible * 0.1;
+            } else if (IsMouseButtonDown(MOUSE_BUTTON_LEFT) &&
+                       CheckCollisionPointRec(m, br) && GetTime() - heldSince > 0.35) {
+                step = visible * 0.8 * GetFrameTime();
+            }
+            if (step > 0) {
+                a.scroll = std::min(maxScroll, std::max(0.0, a.scroll + dir * step));
+                a.follow = false;
+            }
+        };
+        arrow(4012, lArrow, SN_I_LEFT, -1, a.scroll > 1e-9, "scroll back - hold to keep going");
+        arrow(4013, rArrow, SN_I_RIGHT, 1, a.scroll < maxScroll - 1e-9,
+              "scroll on - hold to keep going");
+
+        /* The bar between the arrows. The whole height of the strip takes
+         * the mouse; the well drawn in it is slimmer, so it reads as a bar. */
+        const Rectangle grab = {lArrow.x + lArrow.width + 3, strip.y + 1,
+                                rArrow.x - 3 - (lArrow.x + lArrow.width + 3), HBAR_H - 1.0f};
+        Rectangle track = {grab.x, strip.y + 7, grab.width, 11};
         DrawRectangleRec(track, SN_WELL);
 
         const float frac = (float)std::min(1.0, visible / content);
         const float thumbW = std::max(28.0f, track.width * frac);
         const float span = track.width - thumbW;
-        const float at = content > visible
-                             ? (float)(a.scroll / (content - visible)) : 0.0f;
+        const float at = maxScroll > 0 ? (float)(a.scroll / maxScroll) : 0.0f;
 
         Rectangle thumb = {track.x + span * std::min(1.0f, std::max(0.0f, at)),
                            track.y + 1, thumbW, track.height - 2};
 
-        const bool hotH = CheckCollisionPointRec(m, track) && !sn_ui_blocked(&ui);
+        const bool hotH = CheckCollisionPointRec(m, grab) && !sn_ui_blocked(&ui);
         if (hotH || ui.active == 4001) sn_cursor(&ui, MOUSE_CURSOR_RESIZE_EW);
 
         if (hotH && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             ui.active = 4001;
             /* Clicking the trough jumps there; clicking the thumb grabs it
              * where it was held, so it does not leap under the pointer. */
-            a.dragGrab = CheckCollisionPointRec(m, thumb) ? (m.x - thumb.x) : thumbW * 0.5;
+            a.dragGrab = CheckCollisionPointRec(m, Rectangle{thumb.x, grab.y, thumb.width,
+                                                             grab.height})
+                             ? (m.x - thumb.x)
+                             : thumbW * 0.5;
             a.follow = false;
         }
         if (ui.active == 4001 && span > 0) {
             const float want = (m.x - (float)a.dragGrab - track.x) / span;
-            a.scroll = std::max(0.0, std::min(1.0f, std::max(0.0f, want)) *
-                                         (content - visible));
+            a.scroll = std::min(1.0f, std::max(0.0f, want)) * maxScroll;
         }
 
         DrawRectangleRounded(thumb, 0.4f, 4,
                              (hotH || ui.active == 4001) ? SN_DIM : SN_EDGE);
+
+        /* The wheel over the strip goes sideways: it is a sideways bar. */
+        if (CheckCollisionPointRec(m, strip) && !sn_ui_blocked(&ui)) {
+            const Vector2 wv = GetMouseWheelMoveV();
+            const float side = wv.x != 0 ? wv.x : wv.y;
+            if (side != 0) {
+                a.scroll = std::min(maxScroll, std::max(0.0, a.scroll - side * 60.0 / a.zoom));
+                a.follow = false;
+            }
+        }
 
         /* --- down the right: tracks, but only when there are too many --- */
         const float want = tracks_height(a), room = tracks_room(a);
