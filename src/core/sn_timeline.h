@@ -64,6 +64,24 @@ struct Clip {
      * still cannot leave the file. Only the timeline length changes. */
     double repeat = 1.0;
 
+    /* Where this clip's tail was cut, in source seconds, or negative if it
+     * never was.
+     *
+     * A cut is a decision about where the clip stops. Without this, dragging
+     * the tail of a snipped piece back out uncovered the footage after the
+     * snip and then looped the whole rest of the file, when the piece is what
+     * was wanted again and again. So past a cut the tail loops [in, out) and
+     * never uncovers anything; short of the cut it trims as it always did.
+     * Clips with no file behind them - captions - ignore it. */
+    double cutOut = -1.0;
+
+    /* The furthest `out` can go before dragging the tail starts repeating:
+     * the cut if there is one, otherwise the end of the file. */
+    double loopEdge(double srcDur) const
+    {
+        return cutOut > in && cutOut < srcDur ? cutOut : srcDur;
+    }
+
     double cycle() const { return out - in; }
     double dur() const { return cycle() * (repeat > 0 ? repeat : 1.0); }
     double end() const { return pos + dur(); }

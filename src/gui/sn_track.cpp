@@ -26,7 +26,7 @@ enum {
     RULER_H = 24,
     HEAD_W = 104,
     SCROLL_W = 11,          /* the bars along the right and the bottom */
-    LANE_H = 56,
+    LANE_H = 60,
     LANE_GAP = 2,
     EDGE_GRAB = 7,       /* how close to an edge counts as the edge */
     FX_THIN = 11,        /* an empty effects lane, under its track   */
@@ -151,6 +151,33 @@ static double snap_time(App &a, double t, const ClipRef *ignore)
     /* Ten pixels of tolerance, converted to seconds, so snapping feels the
      * same whatever the zoom. */
     return snap(a.proj, t, 10.0 / a.zoom, a.playhead, ignore);
+}
+
+/* Where the tail of a clip being dragged out lands. Besides the usual places,
+ * it snaps to whole passes of its loop - once through, twice, three times -
+ * because a loop that stops part way through a pass is almost never what was
+ * meant, and a mouse cannot find the exact end of the eleventh one by eye.
+ * Another edge nearer the pointer still wins, so lining a loop up with
+ * something else on the timeline works the way it does everywhere else. */
+static double snap_trim_out(App &a, double raw)
+{
+    const double t = snap_time(a, raw, &a.dragClip);
+    if (!a.snapping) return t;
+
+    const Clip *c = a.proj.clip(a.dragClip);
+    const Track *tr = a.proj.track(a.dragClip.track);
+    const BinItem *b = c ? a.proj.item(c->source) : nullptr;
+    if (!c || !tr || !b || tr->kind == TRACK_TEXT || b->info.duration <= 0) return t;
+
+    const double pass = c->loopEdge(b->info.duration) - c->in;
+    if (pass <= 1e-3) return t;
+    const double k = std::round((raw - c->pos) / pass);
+    if (k < 1) return t;
+
+    const double at = c->pos + k * pass;
+    const double d = std::fabs(at - raw);
+    if (d >= 10.0 / a.zoom) return t;
+    return (t == raw || d <= std::fabs(t - raw)) ? at : t;
 }
 
 /* ------------------------------------------------------------------ *
@@ -289,7 +316,7 @@ static void draw_clip(App &a, int idx, const Clip &c, TrackKind kind, bool hot,
                     DrawRectangle((int)lx, (int)yy, 1, 3, Color{0xcd, 0xea, 0xb0, 130});
             }
             if (r.width > 60)
-                sn_draw_icon(SN_I_LOOP, Rectangle{r.x + r.width - 16, r.y + 3, 11, 11},
+                sn_draw_icon(SN_I_LOOP, Rectangle{r.x + r.width - 18, r.y + 3, 14, 14},
                              Color{0xcd, 0xea, 0xb0, 190});
         }
     }
@@ -623,6 +650,7 @@ static void draw_heads(App &a)
          * is true of the track - locked, muted, hidden - because it is the
          * one thing on the head that says what the track *is*, and that does
          * not change. */
+        float badgeEnd = h.x + 6;
         {
             const Color kindCol = t.kind == TRACK_VIDEO  ? SN_CLIP_V
                                   : t.kind == TRACK_AUDIO ? SN_CLIP_A
@@ -633,12 +661,15 @@ static void draw_heads(App &a)
             DrawRectangleLinesEx(badge, 1, Fade(SN_BG, 0.45f));
             sn_text_spaced(&ui, SN_F_SMALL, t.name.c_str(), badge.x + 6, badge.y + 2,
                            SN_TEXT);
+            badgeEnd = badge.x + badge.width;
         }
 
         /* A track doing something to its picture says so, because four
-         * numbers in a dialog are easy to forget having set. */
+         * numbers in a dialog are easy to forget having set. Beside the name
+         * rather than at a fixed place, which a name of three characters
+         * reached. */
         if (t.kind == TRACK_VIDEO && t.transformed())
-            sn_draw_icon(SN_I_CROP, Rectangle{h.x + 40, h.y + 6, 11, 11}, SN_ACCENT);
+            sn_draw_icon(SN_I_CROP, Rectangle{badgeEnd + 3, h.y + 5, 14, 14}, SN_ACCENT);
 
         const int id = 3000 + (int)i * 8;
 
@@ -650,8 +681,8 @@ static void draw_heads(App &a)
         const bool canDn = i + 1 < a.proj.tracks.size() &&
                            sameBand(a.proj.tracks[i + 1].kind, t.kind);
 
-        Rectangle up = {h.x + h.width - 38, h.y + 3, 16, 15};
-        Rectangle dn = {h.x + h.width - 20, h.y + 3, 16, 15};
+        Rectangle up = {h.x + h.width - 46, h.y + 4, 20, 16};
+        Rectangle dn = {h.x + h.width - 24, h.y + 4, 20, 16};
 
         if (sn_icon_button(&ui, id + 2, up, SN_I_UP, canUp, 0,
                            visualTrack(t.kind) ? "move up, which is further back"
@@ -714,10 +745,10 @@ static void draw_heads(App &a)
          *
          * h.height now covers the effects strip as well, so this is measured
          * from the clip lane rather than from the bottom of the head. */
-        const float by = h.y + LANE_H - 23;
-        Rectangle b1 = {h.x + 6, by, 20, 18};
-        Rectangle b2 = {h.x + 29, by, 20, 18};
-        Rectangle b3 = {h.x + 52, by, 20, 18};
+        const float by = h.y + LANE_H - 26;
+        Rectangle b1 = {h.x + 6, by, 22, 22};
+        Rectangle b2 = {h.x + 31, by, 22, 22};
+        Rectangle b3 = {h.x + 56, by, 22, 22};
 
         if (visualTrack(t.kind)) {
             if (sn_icon_button(&ui, id, b1, t.muted ? SN_I_EYE_OFF : SN_I_EYE, 1, t.muted,
@@ -963,7 +994,8 @@ void timelinePane(App &a, Rectangle r)
             const BinItem *b = c ? a.proj.item(c->source) : nullptr;
             const bool beyond = c && b && b->info.duration > 0 &&
                                 (c->looped() ||
-                                 a.timeAt(m.x) > c->pos + (b->info.duration - c->in) + 1e-6);
+                                 a.timeAt(m.x) >
+                                     c->pos + (c->loopEdge(b->info.duration) - c->in) + 1e-6);
             if (beyond) sn_cursor_glyph(&ui, SN_I_LOOP);
             else sn_cursor(&ui, MOUSE_CURSOR_RESIZE_EW);
             break;
@@ -1149,7 +1181,8 @@ void timelinePane(App &a, Rectangle r)
         case DRAG_TRIM_IN:
         case DRAG_TRIM_OUT: {
             if (!a.dragMoved) break;
-            double t = snap_time(a, a.timeAt(m.x), &a.dragClip);
+            double t = a.drag == DRAG_TRIM_OUT ? snap_trim_out(a, a.timeAt(m.x))
+                                               : snap_time(a, a.timeAt(m.x), &a.dragClip);
             trimClip(a.proj, a.dragClip, a.drag == DRAG_TRIM_IN, t);
             a.changed(true);
             break;

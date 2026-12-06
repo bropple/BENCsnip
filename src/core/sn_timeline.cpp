@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 namespace sn {
 
@@ -355,12 +356,105 @@ Project newProject()
 /* Make room over [a,b) on a track: anything overlapping is trimmed, split or
  * removed. A drop lands on top of what is there, which is what every editor
  * does and what dragging one clip onto another visibly means. */
+/* --- cutting one clip in two ------------------------------------------ *
+ *
+ * Both halves of a cut at timeline time t, for any t strictly inside the clip.
+ * Splitting and dropping one clip over another both come here, so the two
+ * cannot disagree about what a cut is.
+ *
+ * A plain clip is easy: the head stops at the cut, the tail starts there. A
+ * looped one is not, because `in` and `out` are one pass and `repeat` is how
+ * many. Cutting one used to move `out` and leave `repeat` alone - which
+ * changed the length of every pass, so a four second loop cut at six seconds
+ * became two seconds three times over. Now the head keeps its pass and loses
+ * some repeats, and the tail is what was actually there.
+ */
+
+/* The part before t. Its tail is a cut, and remembers it. */
+static Clip cut_head(const Clip &c, double t)
+{
+    Clip h = c;
+    const double local = t - c.pos;
+    const double cyc = c.cycle();
+
+    if (c.looped() && cyc > EPS && local > cyc + EPS) {
+        /* Whole passes and part of another: the same pass, fewer times. */
+        h.repeat = local / cyc;
+        h.cutOut = c.out;
+    } else {
+        h.out = c.in + local;
+        h.repeat = 1.0;
+        h.cutOut = h.out;
+    }
+    return h;
+}
+
+/* The part from t on: one clip, or two when t falls part way through a pass
+ * of a loop - the rest of that pass, then the passes after it. A clip plays
+ * a pass from its start, so a loop that starts in the middle of one cannot be
+ * a single clip. Returns how many it wrote. Ids are left to the caller. */
+static int cut_tail(const Clip &c, double t, Clip out[2])
+{
+    const double local = t - c.pos;
+    const double cyc = c.cycle();
+    const double left = c.end() - t;
+
+    Clip a = c;
+    a.pos = t;
+
+    if (!c.looped() || cyc <= EPS) {
+        a.in = c.in + local;
+        out[0] = a;
+        return 1;
+    }
+
+    double phase = local - cyc * std::floor(local / cyc);
+    if (phase < EPS || cyc - phase < EPS) phase = 0.0;
+
+    if (phase == 0.0) {
+        /* On a boundary: the same pass, the remaining times. */
+        if (left <= cyc + EPS) {
+            a.out = a.in + std::min(left, cyc);
+            a.repeat = 1.0;
+        } else {
+            a.repeat = left / cyc;
+        }
+        out[0] = a;
+        return 1;
+    }
+
+    const double first = cyc - phase;   /* what is left of this pass */
+    a.in = c.in + phase;
+    a.repeat = 1.0;
+    if (left <= first + EPS) {
+        a.out = a.in + left;
+        out[0] = a;
+        return 1;
+    }
+    a.out = c.out;
+    out[0] = a;
+
+    Clip b = c;
+    b.pos = t + first;
+    const double rest = left - first;
+    if (rest <= cyc + EPS) {
+        b.out = b.in + std::min(rest, cyc);
+        b.repeat = 1.0;
+    } else {
+        b.repeat = rest / cyc;
+    }
+    out[1] = b;
+    return 2;
+}
+
+/* Remove everything in [a, b) on a track, cutting clips that straddle an edge.
+ * New pieces get id 0, which addClip renumbers. */
 static void clear_range(Track &t, double a, double b, int ignoreId)
 {
     std::vector<Clip> out;
-    out.reserve(t.clips.size() + 1);
+    out.reserve(t.clips.size() + 2);
 
-    for (Clip c : t.clips) {
+    for (const Clip &c : t.clips) {
         if (c.id == ignoreId || !before(c.pos, b) || !before(a, c.end())) {
             out.push_back(c);
             continue;
@@ -369,17 +463,14 @@ static void clear_range(Track &t, double a, double b, int ignoreId)
         const bool headKept = before(c.pos, a);
         const bool tailKept = before(b, c.end());
 
-        if (headKept) {
-            Clip h = c;
-            h.out = h.in + (a - h.pos);
-            out.push_back(h);
-        }
+        if (headKept) out.push_back(cut_head(c, a));
         if (tailKept) {
-            Clip tl = c;
-            tl.in = tl.in + (b - tl.pos);
-            tl.pos = b;
-            if (headKept) tl.id = 0;   /* caller renumbers - see addClip */
-            out.push_back(tl);
+            Clip parts[2];
+            const int n = cut_tail(c, b, parts);
+            for (int i = 0; i < n; i++) {
+                if (headKept || i > 0) parts[i].id = 0;
+                out.push_back(parts[i]);
+            }
         }
         /* Neither kept: the clip was entirely covered, so it is gone. */
     }
@@ -701,6 +792,7 @@ void trimClip(Project &p, const ClipRef &r, bool head, double newEdge)
             e = std::max(e, lim);
             e = std::max(e, x->pos - x->in);  /* cannot start before frame 0 */
             e = std::min(e, x->end() - minDur);
+            e = std::min(e, x->pos + x->cycle() - minDur);  /* nor after its own end */
 
             const double d = e - x->pos;
             x->in += d;
@@ -720,14 +812,19 @@ void trimClip(Project &p, const ClipRef &r, bool head, double newEdge)
              * minute is the same four seconds fifteen times, which is the
              * only sane reading of the gesture and saves doing it by hand.
              *
+             * A tail that was cut stops at the cut instead of the end of the
+             * file (see Clip::cutOut): what was snipped is what repeats.
+             * Captions have no file and no cut, and simply get longer.
+             *
              * `in` and `out` never leave the file either way. */
-            const double natural = x->pos + (srcDur - x->in);
+            const double edge = t->kind == TRACK_TEXT ? srcDur : x->loopEdge(srcDur);
+            const double natural = x->pos + (edge - x->in);
 
             if (e <= natural + EPS) {
                 x->out = x->in + (e - x->pos);
                 x->repeat = 1.0;
             } else {
-                x->out = x->in + (srcDur - x->in);
+                x->out = edge;
                 const double c = x->cycle();
                 x->repeat = c > EPS ? (e - x->pos) / c : 1.0;
             }
@@ -742,6 +839,21 @@ int splitAt(Project &p, double t, const ClipRef *only)
 {
     int n = 0;
 
+    /* A split breaks the link between the two halves: they are separate
+     * clips now, and dragging one should not drag the other. The pieces on
+     * the far side of the cut stay linked to each other, though - the video
+     * and the audio of the tail are still one thing - so each old link maps
+     * to one new link, across every track. A looped clip cut part way
+     * through a pass makes a second tail piece (see cut_tail), and those get
+     * a link of their own the same way. */
+    std::map<int, int> tailLink, restLink;
+    auto relink = [&](std::map<int, int> &m, int old) {
+        if (!old) return 0;
+        auto it = m.find(old);
+        if (it != m.end()) return it->second;
+        return m[old] = p.newId();
+    };
+
     for (size_t ti = 0; ti < p.tracks.size(); ti++) {
         Track &tr = p.tracks[ti];
         if (tr.locked) continue;
@@ -752,30 +864,17 @@ int splitAt(Project &p, double t, const ClipRef *only)
             if (only && c.id != only->clip) continue;
             if (!before(c.pos, t) || !before(t, c.end())) continue;
 
-            Clip tail = c;
-            tail.id = p.newId();
-            tail.in = c.srcAt(t);
-            tail.pos = t;
-            /* A split breaks the link: the two halves are separate clips
-             * now, and dragging one should not drag the other. The video and
-             * audio halves of the same split keep their own pairing, which is
-             * what the new link id below is for. */
-            tail.link = c.link ? p.newId() : 0;
-
-            c.out = tail.in;
-
-            add.push_back(tail);
+            Clip parts[2];
+            const int k = cut_tail(c, t, parts);
+            for (int i = 0; i < k; i++) {
+                parts[i].id = p.newId();
+                parts[i].link = relink(i == 0 ? tailLink : restLink, c.link);
+                add.push_back(parts[i]);
+            }
+            c = cut_head(c, t);
             n++;
         }
 
-        /* Give both halves of a linked cut the same new link id. */
-        int newLink = 0;
-        for (Clip &x : add) {
-            if (x.link) {
-                if (!newLink) newLink = x.link;
-                x.link = newLink;
-            }
-        }
         for (Clip &x : add) tr.clips.push_back(x);
         sort_track(tr);
     }

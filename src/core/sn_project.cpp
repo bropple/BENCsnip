@@ -200,6 +200,11 @@ bool saveProject(const Project &p, const std::string &path, std::string *err)
              * in every project written before this existed. */
             if (c.channel >= 0) fprintf(f, "chan %d\n", c.channel);
 
+            /* Where its tail was cut, if it was: its own line for the same
+             * reason, and an older reader that skips it gets a clip that
+             * uncovers the rest of the file when stretched, as it always did. */
+            if (c.cutOut >= 0) fprintf(f, "cut %.6f\n", c.cutOut);
+
             /* What a caption says and how it looks, on its own lines after
              * the clip they belong to - the arrangement `xform` and `level`
              * already use, and for the same reasons: an older reader skips a
@@ -420,6 +425,11 @@ bool loadProject(Project *out, const std::string &path, std::string *err)
             int ch = -1;
             if (sscanf(line + 5, "%d", &ch) == 1 && ch >= 0)
                 p.tracks[trackAt].clips[clipAt].channel = ch;
+        } else if (!strncmp(line, "cut ", 4)) {
+            if (trackAt < 0 || clipAt < 0) continue;
+            double at = -1.0;
+            if (sscanf(line + 4, "%lf", &at) == 1 && std::isfinite(at) && at >= 0)
+                p.tracks[trackAt].clips[clipAt].cutOut = at;
         } else if (!strncmp(line, "tstyle ", 7)) {
             if (trackAt < 0 || clipAt < 0) continue;
             TextStyle &st = p.tracks[trackAt].clips[clipAt].text;

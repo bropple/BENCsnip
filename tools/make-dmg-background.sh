@@ -29,7 +29,7 @@ else
     exit 1
 fi
 
-FONT=assets/fonts/TerminusTTF.ttf
+FONT=assets/fonts/TerminusTTF-Bold.ttf
 WORD=assets/brand/BENCO_Logo_Terminal.png
 OUT=assets/brand
 

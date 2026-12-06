@@ -6,6 +6,7 @@
 #include "sn_gui.h"
 #include "sn_bitfont.h"
 #include "sn_embed.h"
+#include "sn_icons.h"
 
 #include <cmath>
 #include <cstdarg>
@@ -405,9 +406,11 @@ int sn_toggle(sn_ui *ui, int id, Rectangle r, const char *label, int on)
 /* ------------------------------------------------------------------ *
  * Icons
  *
- * Drawn from primitives at whatever size the rectangle is. A sixteen-pixel
- * bitmap would be blurry on a scaled display and a second thing to keep in
- * step with the palette; a triangle is three points.
+ * Pixel art, in sn_icons.h, drawn a pixel at a time at a whole-number scale
+ * and on whole pixels, so every icon is the same pixels everywhere it appears.
+ * A sixteen-pixel bitmap was once turned down here for being blurry on a
+ * scaled display; it is not, at a whole-number scale with no filtering, and
+ * the primitives it lost to were the blurry ones at track-switch size.
  * ------------------------------------------------------------------ */
 
 void sn_triangle(Vector2 a, Vector2 b, Vector2 c, Color col)
@@ -419,206 +422,27 @@ void sn_triangle(Vector2 a, Vector2 b, Vector2 c, Color col)
 
 void sn_draw_icon(sn_icon which, Rectangle r, Color c)
 {
-    /* Everything is drawn inside a unit square from the middle out, so the
-     * glyphs are the same weight beside each other whatever size they are. */
-    const float s = (r.width < r.height ? r.width : r.height) * 0.5f;
-    const float cx = r.x + r.width * 0.5f, cy = r.y + r.height * 0.5f;
-    const float th = std::floor(s * 0.28f) < 2 ? 2.0f : std::floor(s * 0.28f);
+    /* Centred, doubled once the box has room for two of it - nothing in the
+     * window does yet, but a box is all a caller gives. A run of lit pixels
+     * along a row is one rectangle, which keeps an icon to a dozen or so. */
+    const float side = r.width < r.height ? r.width : r.height;
+    const int k = side >= 2 * SN_ICON_PX * 2 ? 2 : 1;
+    const int x0 = (int)std::floor(r.x + (r.width - SN_ICON_PX * k) * 0.5f + 0.5f);
+    const int y0 = (int)std::floor(r.y + (r.height - SN_ICON_PX * k) * 0.5f + 0.5f);
+    if ((unsigned)which >= sizeof SN_ICON_BITS / sizeof SN_ICON_BITS[0]) return;
 
-    auto V = [&](float x, float y) { return Vector2{cx + x * s, cy + y * s}; };
-
-    auto tri = [&](Vector2 a, Vector2 b, Vector2 d) { sn_triangle(a, b, d, c); };
-    auto bar = [&](float x, float y, float w, float h) {
-        DrawRectangleRec(Rectangle{cx + x * s, cy + y * s, w * s, h * s}, c);
-    };
-    auto line = [&](float x1, float y1, float x2, float y2, float w) {
-        DrawLineEx(V(x1, y1), V(x2, y2), w, c);
-    };
-
-    switch (which) {
-    case SN_I_PLAY:
-        tri(V(-0.5f, -0.7f), V(-0.5f, 0.7f), V(0.7f, 0.0f));
-        break;
-    case SN_I_PAUSE:
-        bar(-0.55f, -0.65f, 0.35f, 1.3f);
-        bar(0.2f, -0.65f, 0.35f, 1.3f);
-        break;
-    case SN_I_STOP:
-        bar(-0.6f, -0.6f, 1.2f, 1.2f);
-        break;
-    case SN_I_START:
-        bar(-0.7f, -0.65f, 0.25f, 1.3f);
-        tri(V(0.7f, -0.7f), V(0.7f, 0.7f), V(-0.35f, 0.0f));
-        break;
-    case SN_I_END:
-        bar(0.45f, -0.65f, 0.25f, 1.3f);
-        tri(V(-0.7f, 0.7f), V(-0.7f, -0.7f), V(0.35f, 0.0f));
-        break;
-    case SN_I_PREV:
-        tri(V(0.6f, -0.7f), V(0.6f, 0.7f), V(-0.1f, 0.0f));
-        tri(V(0.0f, -0.7f), V(0.0f, 0.7f), V(-0.7f, 0.0f));
-        break;
-    case SN_I_NEXT:
-        tri(V(-0.6f, 0.7f), V(-0.6f, -0.7f), V(0.1f, 0.0f));
-        tri(V(0.0f, 0.7f), V(0.0f, -0.7f), V(0.7f, 0.0f));
-        break;
-    case SN_I_SPLIT:
-        /* A cut: two blocks with a dashed line down the gap between them. */
-        bar(-0.85f, -0.6f, 0.6f, 1.2f);
-        bar(0.25f, -0.6f, 0.6f, 1.2f);
-        for (float y = -0.85f; y < 0.85f; y += 0.45f) bar(-0.08f, y, 0.16f, 0.28f);
-        break;
-    case SN_I_TRASH:
-        bar(-0.55f, -0.5f, 1.1f, 0.16f);
-        bar(-0.2f, -0.75f, 0.4f, 0.16f);
-        bar(-0.45f, -0.3f, 0.9f, 1.05f);
-        break;
-    case SN_I_PLUS:
-        bar(-0.7f, -0.12f, 1.4f, 0.24f);
-        bar(-0.12f, -0.7f, 0.24f, 1.4f);
-        break;
-    case SN_I_MINUS:
-        bar(-0.7f, -0.12f, 1.4f, 0.24f);
-        break;
-    case SN_I_FOLDER:
-        bar(-0.75f, -0.5f, 0.6f, 0.2f);
-        bar(-0.75f, -0.35f, 1.5f, 1.05f);
-        break;
-    case SN_I_SAVE:
-        /* Down into a tray. A floppy disk is the conventional glyph and is
-         * unreadable at this size - and increasingly unrecognisable at any
-         * size. */
-        line(0.0f, -0.8f, 0.0f, 0.25f, th);
-        tri(V(0.45f, 0.05f), V(-0.45f, 0.05f), V(0.0f, 0.6f));
-        bar(-0.75f, 0.6f, 1.5f, 0.2f);
-        break;
-    case SN_I_EXPORT:
-        /* Out of a tray and away. */
-        line(0.0f, 0.6f, 0.0f, -0.55f, th);
-        tri(V(-0.45f, -0.3f), V(0.45f, -0.3f), V(0.0f, -0.85f));
-        bar(-0.75f, 0.6f, 1.5f, 0.2f);
-        break;
-    case SN_I_UNDO:
-    case SN_I_REDO: {
-        /* Half a ring with a head on the end it points at: an arrow that has
-         * come back round on itself. */
-        const float rad = 0.55f;
-        DrawRing(Vector2{cx, cy + 0.1f * s}, rad * s - th * 0.5f, rad * s + th * 0.5f,
-                 180.0f, 360.0f, 28, c);
-        const float ax = (which == SN_I_UNDO ? -rad : rad);
-        tri(V(ax - 0.3f, 0.1f), V(ax + 0.3f, 0.1f), V(ax, 0.7f));
-        break;
-    }
-    case SN_I_EYE:
-    case SN_I_EYE_OFF:
-        tri(V(-0.85f, 0.0f), V(0.0f, -0.5f), V(0.85f, 0.0f));
-        tri(V(-0.85f, 0.0f), V(0.85f, 0.0f), V(0.0f, 0.5f));
-        DrawCircleV(Vector2{cx, cy}, 0.22f * s, SN_PANEL);
-        if (which == SN_I_EYE_OFF) {
-            DrawLineEx(V(-0.85f, -0.7f), V(0.85f, 0.7f), th + 2.0f, SN_PANEL);
-            line(-0.8f, -0.65f, 0.8f, 0.65f, th);
+    static_assert(sizeof SN_ICON_BITS / sizeof SN_ICON_BITS[0] == SN_I_HELP + 1,
+                  "one picture for each sn_icon, in the same order");
+    const unsigned short *rows = SN_ICON_BITS[which];
+    for (int y = 0; y < SN_ICON_PX; y++) {
+        const unsigned row = rows[y];
+        for (int x = 0; x < SN_ICON_PX;) {
+            if (!(row & (1u << (SN_ICON_PX - 1 - x)))) { x++; continue; }
+            int run = 1;
+            while (x + run < SN_ICON_PX && (row & (1u << (SN_ICON_PX - 1 - x - run)))) run++;
+            DrawRectangle(x0 + x * k, y0 + y * k, run * k, k, c);
+            x += run;
         }
-        break;
-    case SN_I_SPEAKER:
-    case SN_I_MUTE:
-        bar(-0.75f, -0.25f, 0.35f, 0.5f);
-        tri(V(-0.15f, -0.75f), V(-0.4f, 0.0f), V(-0.15f, 0.75f));
-        if (which == SN_I_SPEAKER) {
-            DrawRing(Vector2{cx - 0.15f * s, cy}, 0.45f * s, 0.45f * s + th * 0.5f,
-                     -55, 55, 16, c);
-            DrawRing(Vector2{cx - 0.15f * s, cy}, 0.8f * s, 0.8f * s + th * 0.5f,
-                     -55, 55, 16, c);
-        } else {
-            line(0.15f, -0.5f, 0.8f, 0.5f, th * 0.8f);
-            line(0.8f, -0.5f, 0.15f, 0.5f, th * 0.8f);
-        }
-        break;
-    case SN_I_LOCK:
-    case SN_I_UNLOCK:
-        DrawRing(Vector2{cx + (which == SN_I_LOCK ? 0.0f : 0.5f) * s, cy - 0.15f * s},
-                 0.4f * s - th * 0.5f, 0.4f * s + th * 0.5f, 180, 360, 20, c);
-        bar(-0.65f, -0.15f, 1.3f, 0.85f);
-        break;
-    case SN_I_ZOOM_IN:
-    case SN_I_ZOOM_OUT:
-        DrawRing(Vector2{cx - 0.15f * s, cy - 0.15f * s}, 0.5f * s, 0.5f * s + th * 0.7f,
-                 0, 360, 24, c);
-        line(0.25f, 0.25f, 0.75f, 0.75f, th);
-        bar(-0.45f, -0.2f, 0.6f, 0.12f);
-        if (which == SN_I_ZOOM_IN) bar(-0.21f, -0.45f, 0.12f, 0.6f);
-        break;
-    case SN_I_FIT:
-        DrawRectangleLinesEx(Rectangle{cx - 0.75f * s, cy - 0.5f * s, 1.5f * s, 1.0f * s},
-                             th * 0.6f, c);
-        line(-0.35f, 0.0f, 0.35f, 0.0f, th * 0.7f);
-        tri(V(-0.75f, 0.0f), V(-0.35f, 0.25f), V(-0.35f, -0.25f));
-        tri(V(0.75f, 0.0f), V(0.35f, -0.25f), V(0.35f, 0.25f));
-        break;
-    case SN_I_LINK:
-    case SN_I_UNLINK:
-        DrawRing(Vector2{cx - 0.35f * s, cy}, 0.32f * s, 0.32f * s + th * 0.7f, 0, 360, 20, c);
-        DrawRing(Vector2{cx + 0.35f * s, cy}, 0.32f * s, 0.32f * s + th * 0.7f, 0, 360, 20, c);
-        if (which == SN_I_LINK) bar(-0.2f, -0.09f, 0.4f, 0.18f);
-        else line(-0.15f, -0.55f, 0.15f, 0.55f, th * 0.8f);
-        break;
-    case SN_I_UP:
-        tri(V(-0.6f, 0.35f), V(0.6f, 0.35f), V(0.0f, -0.45f));
-        break;
-    case SN_I_DOWN:
-        tri(V(-0.6f, -0.35f), V(0.6f, -0.35f), V(0.0f, 0.45f));
-        break;
-    case SN_I_LOOP:
-        /* Three quarters of a ring with a head on the end: the arrow that
-         * every program in the world draws for "again". */
-        DrawRing(Vector2{cx, cy}, 0.5f * s - th * 0.5f, 0.5f * s + th * 0.5f, 20, 320,
-                 28, c);
-        tri(V(0.28f, -0.72f), V(0.92f, -0.52f), V(0.42f, -0.06f));
-        break;
-    case SN_I_HELP:
-        /* A question mark: the hook, and the dot under it. Drawn from a ring
-         * with a gap rather than from a curve, because there is no curve
-         * primitive here and three quarters of a ring is the shape of the
-         * hook anyway. */
-        DrawRing(Vector2{cx, cy - 0.34f * s}, 0.40f * s - th * 0.5f,
-                 0.40f * s + th * 0.5f, 145, 400, 28, c);
-        bar(-0.11f, 0.04f, 0.22f, 0.30f);
-        bar(-0.11f, 0.50f, 0.22f, 0.24f);
-        break;
-    case SN_I_TEXT:
-        /* A serifed capital T: the crossbar, the stem, and a foot. Plain
-         * enough at 26 pixels to read as a letter rather than as a shape, and
-         * the serifs are what stop it reading as a plus sign. */
-        bar(-0.75f, -0.7f, 1.5f, 0.22f);
-        bar(-0.11f, -0.7f, 0.22f, 1.4f);
-        bar(-0.42f, 0.48f, 0.84f, 0.22f);
-        break;
-    case SN_I_CROP:
-        /* Two overlapping corners, which is what a crop tool has looked like
-         * since before any of this. */
-        bar(-0.75f, -0.35f, 0.2f, 1.1f);
-        bar(-0.75f, 0.55f, 1.5f, 0.2f);
-        bar(0.55f, -0.75f, 0.2f, 1.1f);
-        bar(-0.75f, -0.75f, 1.5f, 0.2f);
-        break;
-    case SN_I_INFO:
-        DrawRing(Vector2{cx, cy}, 0.7f * s, 0.7f * s + th * 0.7f, 0, 360, 24, c);
-        bar(-0.1f, -0.45f, 0.2f, 0.2f);
-        bar(-0.1f, -0.12f, 0.2f, 0.6f);
-        break;
-    case SN_I_X:
-        line(-0.6f, -0.6f, 0.6f, 0.6f, th);
-        line(0.6f, -0.6f, -0.6f, 0.6f, th);
-        break;
-    case SN_I_CHECK:
-        line(-0.65f, 0.0f, -0.2f, 0.5f, th);
-        line(-0.2f, 0.5f, 0.65f, -0.55f, th);
-        break;
-    case SN_I_SNAP:
-        /* A magnet: a half ring with two legs coming down off its ends. */
-        DrawRing(Vector2{cx, cy + 0.1f * s}, 0.3f * s, 0.65f * s, 180, 360, 24, c);
-        bar(-0.65f, 0.1f, 0.35f, 0.6f);
-        bar(0.3f, 0.1f, 0.35f, 0.6f);
-        break;
     }
 }
 
@@ -638,13 +462,7 @@ int sn_icon_button(sn_ui *ui, int id, Rectangle r, sn_icon which, int enabled,
     sn_panel(r, fill, enabled ? (hot || lit ? SN_ACCENT : SN_BORDER) : SN_PANEL_HI);
 
     Color ink = lit ? SN_BG : (enabled ? (hot ? SN_TEXT : SN_DIM) : SN_EDGE);
-    /* The glyph is drawn from the middle of this box outwards and reaches a
-     * little past it, so the box is smaller than it looks - 0.56 of the
-     * button here is a glyph filling about three quarters of it, which is
-     * what reads at sixteen pixels. */
-    Rectangle g = {r.x + r.width * 0.22f, r.y + r.height * 0.22f,
-                   r.width * 0.56f, r.height * 0.56f};
-    sn_draw_icon(which, g, ink);
+    sn_draw_icon(which, r, ink);
 
     if (hot && tip) sn_tip(ui, "%s", tip);
     return clicked(ui, id, hot);

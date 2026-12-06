@@ -96,7 +96,7 @@ TEST     := bencsnip-test$(EXE)
 # ------------------------------------------------------------------
 EMBED    := src/core/sn_embed.c
 EMBED_OBJ:= src/core/sn_embed.o
-EMBED_IN := assets/fonts/TerminusTTF.ttf \
+EMBED_IN := assets/fonts/TerminusTTF-Bold.ttf \
             assets/brand/BENCO_Logo_Terminal.png \
             assets/icon/icon-16.png \
             assets/icon/icon-32.png \
@@ -292,7 +292,7 @@ mkembed$(EXE): tools/mkembed.c
 
 $(EMBED): mkembed$(EXE) $(EMBED_IN) Makefile
 	./mkembed$(EXE) $@ \
-	  SN_FONT_TTF     assets/fonts/TerminusTTF.ttf \
+	  SN_FONT_TTF     assets/fonts/TerminusTTF-Bold.ttf \
 	  SN_LOGO_PNG     assets/brand/BENCO_Logo_Terminal.png \
 	  SN_ICON_16      assets/icon/icon-16.png \
 	  SN_ICON_32      assets/icon/icon-32.png \

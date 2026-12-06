@@ -207,7 +207,7 @@ upstream unmodified.
     The full text of both options is at the end of vendor/stb/stb_truetype.h.
 
 ================================================================================
-3. Terminus (TTF)  (assets/fonts/TerminusTTF.ttf)
+3. Terminus (TTF)  (assets/fonts/TerminusTTF-Bold.ttf)
 ================================================================================
 
 The interface font, embedded in the editor binary and therefore redistributed
@@ -215,7 +215,7 @@ with it. Bundled unmodified — the SIL Open Font License reserves the names
 "Terminus Font" and "Terminus (TTF)" against modified versions, and shipping the
 released file exactly as released keeps that question from arising.
 
-    Terminus (TTF) 4.49.3
+    Terminus (TTF) Bold 4.49.3
     Copyright (c) 2010-2020 Dimitar Zhekov (Terminus Font)
     TrueType conversion copyright (c) Tilman Blumenbach
     <https://files.ax86.net/terminus-ttf/>

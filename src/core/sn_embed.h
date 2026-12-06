@@ -20,7 +20,7 @@
 extern "C" {
 #endif
 
-/* Terminus (TTF), unmodified. */
+/* Terminus (TTF) Bold, unmodified. */
 extern const unsigned char SN_FONT_TTF[];
 extern const unsigned int SN_FONT_TTF_LEN;
 

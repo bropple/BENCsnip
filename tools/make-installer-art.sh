@@ -37,7 +37,7 @@ command -v "$MAGICK" >/dev/null 2>&1 || {
     exit 1
 }
 
-FONT=assets/fonts/TerminusTTF.ttf
+FONT=assets/fonts/TerminusTTF-Bold.ttf
 MARK=assets/brand/BENCO_Logo_Terminal.png    # white on transparent
 ICON=assets/icon/icon-256.png
 OUT=assets/brand

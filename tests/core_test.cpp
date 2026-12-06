@@ -153,6 +153,119 @@ static void test_timeline()
         CHECK(NEAR(lc->dur(), 3.0, 1e-6), "and it is just a shorter clip again");
     }
 
+    /* A snipped piece stretched back out repeats what was snipped. It does
+     * not uncover the rest of the file first and then loop all of that. */
+    {
+        sn::Project L = sn::newProject();
+        int it = fakeItem(L, 10.0, true, false);
+        sn::placeItem(L, it, 0.0);
+        sn::splitAt(L, 3.0);
+        CHECK(L.tracks[0].clips.size() == 2, "snipped in two");
+        sn::removeClip(L, sn::ClipRef{0, L.tracks[0].clips[1].id}, false);
+        sn::ClipRef pr{0, L.tracks[0].clips[0].id};
+        CHECK(NEAR(L.clip(pr)->cutOut, 3.0, 1e-9), "the piece knows where it was cut");
+
+        sn::trimClip(L, pr, false, 9.0);
+        const sn::Clip *pc = L.clip(pr);
+        CHECK(NEAR(pc->out, 3.0, 1e-6), "the pass is still the snipped three seconds, got %f",
+              pc->out);
+        CHECK(NEAR(pc->repeat, 3.0, 1e-6), "three times over, got %f", pc->repeat);
+        CHECK(NEAR(pc->srcAt(4.0), 1.0, 1e-6), "and four seconds in is one into the second pass");
+
+        /* Short of the cut it still trims, and the shorter piece is then the
+         * one that loops. */
+        sn::trimClip(L, pr, false, 2.0);
+        CHECK(!L.clip(pr)->looped() && NEAR(L.clip(pr)->dur(), 2.0, 1e-6), "trimmed to 2 s");
+        sn::trimClip(L, pr, false, 2.5);
+        CHECK(NEAR(L.clip(pr)->out, 2.5, 1e-6) && !L.clip(pr)->looped(),
+              "and back out towards the cut without looping");
+        sn::trimClip(L, pr, false, 7.5);
+        CHECK(NEAR(L.clip(pr)->out, 3.0, 1e-6) && NEAR(L.clip(pr)->repeat, 2.5, 1e-6),
+              "past the cut it loops the cut piece, out=%f repeat=%f", L.clip(pr)->out,
+              L.clip(pr)->repeat);
+
+        /* The other half of a cut was not cut at its tail: it ends where the
+         * file does, so it loops the way it always has. */
+        sn::Project M = sn::newProject();
+        int it2 = fakeItem(M, 10.0, true, false);
+        sn::placeItem(M, it2, 0.0);
+        sn::splitAt(M, 3.0);
+        CHECK(M.tracks[0].clips[1].cutOut < 0, "the tail half has no cut at its tail");
+    }
+
+    /* Cutting a loop keeps what plays where. The head is the same pass fewer
+     * times; the tail is the rest of the pass it was cut in, then the passes
+     * after it - two clips, because a clip plays a pass from its start. */
+    {
+        sn::Project L = sn::newProject();
+        int it = fakeItem(L, 4.0, true, true);
+        sn::placeItem(L, it, 0.0);
+        sn::trimClip(L, sn::ClipRef{0, L.tracks[0].clips[0].id}, false, 12.0);
+        sn::Clip whole = L.tracks[0].clips[0];
+        CHECK(NEAR(whole.repeat, 3.0, 1e-6), "a 4 s file looped three times");
+
+        sn::splitAt(L, 6.0);
+        const std::vector<sn::Clip> &v = L.tracks[0].clips;
+        CHECK(v.size() == 3, "cut mid-pass: head, rest of the pass, later passes - got %d",
+              (int)v.size());
+        if (v.size() == 3) {
+            CHECK(NEAR(v[0].out, 4.0, 1e-6) && NEAR(v[0].dur(), 6.0, 1e-6),
+                  "the head keeps its 4 s pass, out=%f dur=%f", v[0].out, v[0].dur());
+            CHECK(NEAR(v[1].in, 2.0, 1e-6) && NEAR(v[1].dur(), 2.0, 1e-6),
+                  "then the second half of that pass");
+            CHECK(NEAR(v[2].pos, 8.0, 1e-6) && NEAR(v[2].in, 0.0, 1e-6) &&
+                      NEAR(v[2].end(), 12.0, 1e-6),
+                  "then the last pass, ending where the loop did");
+            bool same = true;
+            for (double t = 0.05; t < 12.0; t += 0.25) {
+                const sn::Clip *at = nullptr;
+                for (const sn::Clip &c : v)
+                    if (c.covers(t)) at = &c;
+                if (!at || std::fabs(at->srcAt(t) - whole.srcAt(t)) > 1e-6) same = false;
+            }
+            CHECK(same, "and every moment plays what it played before the cut");
+
+            /* The tail pieces of the picture and the sound stay linked to each
+             * other, and not to the heads. */
+            const std::vector<sn::Clip> &w = L.tracks[1].clips;
+            CHECK(w.size() == 3, "the sound was cut the same way");
+            if (w.size() == 3) {
+                CHECK(v[1].link && v[1].link == w[1].link, "the tails are linked together");
+                CHECK(v[2].link && v[2].link == w[2].link, "and so are the later passes");
+                CHECK(v[0].link != v[1].link && v[1].link != v[2].link,
+                      "but not to the head or to each other");
+            }
+        }
+
+        /* On a pass boundary there is nothing to split the tail into. */
+        sn::Project B = sn::newProject();
+        int it3 = fakeItem(B, 4.0, true, false);
+        sn::placeItem(B, it3, 0.0);
+        sn::trimClip(B, sn::ClipRef{0, B.tracks[0].clips[0].id}, false, 12.0);
+        sn::splitAt(B, 8.0);
+        CHECK(B.tracks[0].clips.size() == 2, "a cut between passes makes two clips");
+        CHECK(NEAR(B.tracks[0].clips[0].repeat, 2.0, 1e-6) &&
+                  NEAR(B.tracks[0].clips[1].dur(), 4.0, 1e-6),
+              "two passes, then one");
+    }
+
+    /* A caption has no file to loop, cut or not: it just gets longer. */
+    {
+        sn::Project L = sn::newProject();
+        const int ti = sn::addTrack(L, sn::TRACK_TEXT);
+        sn::Clip cap;
+        cap.in = 0.0;
+        cap.out = 4.0;
+        cap.text.text = "hi";
+        sn::addClip(L, ti, cap);
+        sn::splitAt(L, 2.0);
+        sn::removeClip(L, sn::ClipRef{ti, L.tracks[ti].clips[1].id}, false);
+        sn::ClipRef cr{ti, L.tracks[ti].clips[0].id};
+        sn::trimClip(L, cr, false, 6.0);
+        CHECK(!L.clip(cr)->looped() && NEAR(L.clip(cr)->dur(), 6.0, 1e-6),
+              "a cut caption stretches rather than repeating");
+    }
+
     /* Head trim keeps the content under the mouse still. */
     double srcUnder = p.clip(c0)->srcAt(1.0);
     sn::trimClip(p, c0, true, 1.0);
@@ -1207,6 +1320,10 @@ static void test_project()
     CHECK(q.tracks.size() == p.tracks.size(), "the tracks came back");
     CHECK(NEAR(q.duration(), p.duration(), 1e-6), "the duration is the same");
     CHECK(q.tracks[vi].clips.size() == p.tracks[vi].clips.size(), "the cuts came back");
+    CHECK(q.tracks[vi].clips.size() == 2 &&
+              NEAR(q.tracks[vi].clips[0].cutOut, p.tracks[vi].clips[0].cutOut, 1e-6) &&
+              q.tracks[vi].clips[0].cutOut > 0 && q.tracks[vi].clips[1].cutOut < 0,
+          "and the first piece still knows where it was cut");
     CHECK(NEAR(q.tracks[ai].clips[0].gain, 0.5, 1e-4), "so did the gain");
     CHECK(NEAR(q.tracks[ai].gain, 0.75, 1e-4), "and the track's own level");
     CHECK(NEAR(q.tracks[vi].gain, 1.0, 1e-9),

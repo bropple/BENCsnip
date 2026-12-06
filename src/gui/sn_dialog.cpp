@@ -832,6 +832,8 @@ const HelpRow HELP[] = {
     {"click a clip", "select it, and show its track in the panel"},
     {"drag its middle", "move it, to another track if you like"},
     {"drag an edge", "trim it - past the end of the source to loop it"},
+    {"", "a piece you split off loops just that piece, past its cut"},
+    {"", "and a loop snaps to whole passes"},
     {"the ruler", "scrub. It is the only thing that moves the playhead"},
     {"right-click", "split, delete, mute, unlink, split channels"},
     {"double-click", "a caption, for the panel with its words in it"},
@@ -1398,21 +1400,21 @@ void inspectPane(App &a, Rectangle r)
 
     {
         const float bw = (r.width - 70) * 0.5f;
-        Rectangle lt = {r.x + 6, head.y + 3, bw, 20};
-        Rectangle tt = {r.x + 10 + bw, head.y + 3, bw, 20};
+        Rectangle lt = {r.x + 6, head.y + 2, bw, 22};
+        Rectangle tt = {r.x + 10 + bw, head.y + 2, bw, 22};
         if (sn_toggle(&ui, 8690, lt, "PICTURE", a.inspectPage == App::INSPECT_LAYOUT))
             a.inspectPage = App::INSPECT_LAYOUT;
         if (sn_toggle(&ui, 8691, tt, "CAPTION", a.inspectPage == App::INSPECT_TEXT))
             a.inspectPage = App::INSPECT_TEXT;
 
-        Rectangle pin = {r.x + r.width - 52, head.y + 3, 22, 20};
+        Rectangle pin = {r.x + r.width - 52, head.y + 2, 22, 22};
         if (sn_icon_button(&ui, 8692, pin, a.inspect.pinned ? SN_I_LOCK : SN_I_UNLOCK, 1,
                            a.inspect.pinned,
                            a.inspect.pinned ? "unpin it - it will close itself again"
                                             : "pin it open"))
             a.inspect.pinned = !a.inspect.pinned;
 
-        Rectangle shut = {r.x + r.width - 28, head.y + 3, 22, 20};
+        Rectangle shut = {r.x + r.width - 28, head.y + 2, 22, 22};
         if (sn_icon_button(&ui, 8693, shut, SN_I_X, 1, 0, "close it")) {
             a.inspect.open = false;
             a.inspect.pinned = false;

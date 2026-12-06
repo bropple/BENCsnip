@@ -176,11 +176,11 @@ bool drawerTab(App &a, Drawer &d, Rectangle tab, sn_icon icon, const char *name,
 
     /* The name down the tab, a letter to a line. Rotated text would be
      * better and there is no rotated text here; stacked letters are what a
-     * sixteen pixel tab can hold and they read at a glance. */
+     * twenty pixel tab can hold and they read at a glance. */
     float ly = ic.y + ic.height + 6;
-    for (const char *p = name; *p && ly < tab.y + tab.height - 10; p++, ly += 11) {
+    for (const char *p = name; *p && ly < tab.y + tab.height - 14; p++, ly += 14) {
         const char one[2] = {*p, 0};
-        sn_text_center(&ui, SN_F_TINY, one, tab.x + tab.width * 0.5f, ly,
+        sn_text_center(&ui, SN_F_SMALL, one, tab.x + tab.width * 0.5f, ly,
                        d.open ? SN_DIM : SN_EDGE);
     }
 
@@ -229,20 +229,20 @@ void binPane(App &a, Rectangle r)
     DrawRectangleRec(head, SN_PANEL);
     sn_text_spaced(&ui, SN_F_SMALL, "MEDIA", head.x + SN_PAD, head.y + 5, SN_DIM);
 
-    Rectangle addB = {head.x + head.width - 74, head.y + 3, 20, 20};
+    Rectangle addB = {head.x + head.width - 78, head.y + 2, 22, 22};
     if (sn_icon_button(&ui, 9001, addB, SN_I_PLUS, 1, 0, "add files to the bin")) {
         a.modal = MODAL_OPEN;
         fileDialogOpen(".", "");
     }
 
-    Rectangle pin = {head.x + head.width - 50, head.y + 3, 20, 20};
+    Rectangle pin = {head.x + head.width - 52, head.y + 2, 22, 22};
     if (sn_icon_button(&ui, 9002, pin, a.bin.pinned ? SN_I_LOCK : SN_I_UNLOCK, 1,
                        a.bin.pinned,
                        a.bin.pinned ? "unpin it - it will close itself again"
                                     : "pin it open"))
         a.bin.pinned = !a.bin.pinned;
 
-    Rectangle shut = {head.x + head.width - 26, head.y + 3, 20, 20};
+    Rectangle shut = {head.x + head.width - 26, head.y + 2, 22, 22};
     if (sn_icon_button(&ui, 9003, shut, SN_I_X, 1, 0, "close it")) {
         a.bin.open = false;
         a.bin.pinned = false;

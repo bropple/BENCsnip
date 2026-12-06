@@ -56,7 +56,9 @@ middle piece and press **Shift+Delete**. Then **Ctrl+E**.
 * **A timeline that behaves.** Drag clips to move them, drag their edges to
   trim, drag the corner handles to fade. The pointer changes shape over
   anything draggable, so what a drag will do is visible before you commit to
-  it. Snapping to cuts and to the playhead, which can be turned off. Video and
+  it. Drag the end past the end of the file and it loops; drag the end of a
+  piece you split off and it loops just that piece. Snapping to cuts, to the
+  playhead and to whole passes of a loop, which can be turned off. Video and
   its audio are linked and move together until you split them apart, or right-
   click and unlink them.
 * **As many tracks as you want.** `+V` and `+A` above the track heads; move

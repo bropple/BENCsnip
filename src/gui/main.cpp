@@ -45,7 +45,7 @@ enum {
     STATUS_H = 22,
     BIN_W = 264,       /* the media drawer, open           */
     INSPECT_W = 296,   /* the inspector, open              */
-    TAB_W = 16         /* the strip either drawer hangs on */
+    TAB_W = 20         /* the strip either drawer hangs on */
 };
 
 /* Everything ffmpeg is likely to be handed, for the file dialogs. Not a limit
